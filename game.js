@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 23 · Dec 20';
+const BUILD = 'Build 24 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -462,7 +462,7 @@ function nearestEnemy(x, y, maxD, needLos, any) {
 
 // ---------- my player ----------
 function updateMe(dt) {
-  holdLocal(dt);
+  holdLocal(dt); survLocal(dt);
   const p = S.me; if (!p) return;
   const st = pst(p);
   p.iframe = Math.max(0, p.iframe - dt);
@@ -718,6 +718,7 @@ function shot(p, a, lat, f, real) {
 function addPB(b) {
   // weapon upgrades from Build 15: bank shots off walls and cover, shots through cover
   if (b.real && S.me && (!b.owner || b.owner === S.me) && b.kind !== 'slash' && b.kind !== 'flame' && b.kind !== 'rocket') { const u = S.me.up; b.wb = (u.wallb || 0) + (b.kind === 'pel' ? (u.ricpel || 0) : 0); if (u.thru) b.thru = 1; if (u.homing) b.home = 1; if (u.bigshot) b.r = (b.r || 3) * 1.6; }
+  if (S.run && S.run.hold) b.thru = 1; // Hold the Line: your side shoots over the sandbags
   b.hit = b.pierce || b.bounce || b.wb ? new Set() : null; b.age = 0; (b.real === false ? S.cos : S.pb).push(b); }
 // other players' shots: just for show, no damage
 function updateCosmetic(dt) {
@@ -726,7 +727,7 @@ function updateCosmetic(dt) {
     b.age += dt; b.life -= dt;
     if (b.kind === 'flame') { b.vx *= 1 - dt * 2.2; b.vy *= 1 - dt * 2.2; b.r += dt * 18; }
     b.x += b.vx * dt; b.y += b.vy * dt;
-    let dead = b.life <= 0 || solidAt(S.rm, b.x, b.y);
+    let dead = b.life <= 0 || (!b.thru && solidAt(S.rm, b.x, b.y));
     if (!dead && b.kind !== 'flame') for (const e of S.en) if (!e.spawnT && dist2(b.x, b.y, e.x, e.y) < (e.r + b.r) ** 2) { if (b.kind === 'rocket') boom(b.x, b.y, 40); else spark(b.x, b.y); if (!(b.pierce > 0)) { dead = true; break; } }
     else if (dead && b.kind === 'rocket') boom(b.x, b.y, 40);
     if (!dead) out.push(b);
@@ -941,6 +942,7 @@ function planRoom() {
   const g = gRoom(), n = S.run.n || 1;
   S.spawnQ = []; S.wave2 = null;
   S.flowAll = bfs(S.rm, [navCell(SPAWN.x, SPAWN.y)]);
+  if (survOn()) return; // war battles: survTick keeps them coming
   if (S.rm.boss) {
     const t = bossFor(S.run.chap, S.run.stage || 1, S.run.short);
     S.spawnQ.push({ t: 1.2, type: t, x: CXA, y: 160 + (H - 620) * .3 });
@@ -2001,7 +2003,7 @@ function startRun(o) {
   if (S.net === 'guest') return; // guests wait for the host's first snapshot
   advanceRoom(true);
   if (!o.save) {
-    const extra = o.ck ? 0 : Math.min(3, o.chap - 1) + ((metaStats().startPick | 0)) + (o.cls === 'para' ? 1 : 0);
+    const extra = o.ck ? 0 : o.war ? 1 + Math.min(2, Math.floor(o.chap / 3)) : Math.min(3, o.chap - 1) + ((metaStats().startPick | 0)) + (o.cls === 'para' ? 1 : 0);
     if (extra > 0) S.pk += extra;
     showBrief(() => { if (extra > 0) { setPhase('pick'); toast('Pick ' + extra + ' starting upgrade' + (extra > 1 ? 's' : ''), 2); } });
   }
@@ -2020,7 +2022,7 @@ function showBrief(then) {
   const head = (S.run.war ? (S.run.warDef ? 'Defend ' : 'Attack on ') + warSec(S.run.war).n + ' · ' : '') + (c.final ? 'Final assault' : 'Mission ' + S.run.chap + ' of ' + NGEN) + (S.run.vet ? ' · Veteran' : ''), ns = stagesOf(S.run.chap, S.run.short);
   if (S.net) { banner(`${head}: ${c.gen}`, c.note); then && then(); return; }
   S.paused = true; S.fade = .3;
-  const plan = c.final ? 'One last stage of 10 rounds, with Hitler at the end.' : `${ns} stages of 10 rounds. A boss waits at the end of every stage, and ${c.gen.split(' ').pop()} at the end of Stage ${ns}.`;
+  const plan = S.run.war ? 'A survival battle. You get 3 deployments: fight until you go down, then you\'re sent back in. Every kill comes off their army' + (S.sv && S.sv.target ? ' of ' + S.sv.target.toLocaleString() : '') + '. Upgrades are few: a supply drop comes now and then as your kills pile up.' : c.final ? 'One last stage of 10 rounds, with Hitler at the end.' : `${ns} stages of 10 rounds. A boss waits at the end of every stage, and ${c.gen.split(' ').pop()} at the end of Stage ${ns}.`;
   openOv(`<p class="muted" style="margin:0">${head} · ${c.name} · ${c.date}</p><p class="muted" style="margin:10px 0 0;letter-spacing:2px;font-size:14px">TARGET</p>${(() => { const u = window.R3D && window.R3D.genPortrait && use3D() && window.R3D.genPortrait(S.run.chap - 1); return u ? `<img src="${u}" alt="" style="width:120px;height:120px;display:block;margin:4px auto -6px;border-radius:50%;background:radial-gradient(#5a2a20,#2a1410);border:3px solid #8f7b45">` : ''; })()}<h2 style="font-size:34px;color:var(--khaki)">${c.gen}</h2><p style="font-size:18px;text-align:left">${c.note}</p><p style="font-size:17px;text-align:left" class="muted">${c.brief}</p><p class="muted" style="font-size:15px;text-align:left">${plan}${st > 1 ? ' You start at the Stage ' + st + ' checkpoint.' : ''}</p><div class="row"><button class="main" id="bBrief">Start mission</button></div>`);
   $('#bBrief').onclick = () => { closeOv(); S.paused = false; sfx('door'); then && then(); };
   if (S.bot) setTimeout(() => { const b = $('#bBrief'); if (b) b.click(); }, 120);
@@ -2109,7 +2111,7 @@ function authorityStep(dt) {
   }
   if (S.phase === 'fight' || S.phase === 'door' || S.phase === 'pick') {
     const all = [S.me, ...[...S.mates.values()].filter(m => m.inGame)];
-    if (all.length && all.every(p => p.dn)) setPhase('over');
+    if (all.length && all.every(p => p.dn) && !survLivesLeft()) setPhase('over');
   }
 }
 function maybePick() {
@@ -2122,6 +2124,7 @@ function maybePick() {
 }
 function onMeDown() {
   statAdd('downs');
+  if (survOn()) { if ((S.me.svLives | 0) > 0) toast('You\'re down. Sending you back in…', 2); else if (!S.net) setPhase('over'); else toast('You\'re out of deployments. Your squad fights on.', 2.6); return; }
   if (!S.net) {
     if (!S.run.revived) {
       S.paused = true;
@@ -2146,7 +2149,7 @@ function showEnd(win) {
   statAdd('coins', got.coins); statRunEnd(win);
   if (win && !r.hold && !(r.war && (r.stage || 1) < 5 && !CHAPS[r.chap - 1].final)) msBump('gen', 1);
   const wS = r.war ? warSec(r.war) : null;
-  const title = wS ? (win ? (r.warDef ? wS.n + ' held!' : wS.n + ' is free!') : (r.warDef ? wS.n + ' has fallen' : 'The attack on ' + wS.n + ' failed')) : r.hold ? 'You held the line for ' + held + ' wave' + (held === 1 ? '' : 's') : win ? (c.final ? 'Victory in Europe!' : c.gen + ' is beaten!') : 'Mission failed';
+  const title = wS ? r.warTitle || (win ? (r.warDef ? wS.n + ' held!' : wS.n + ' is free!') : (r.warDef ? wS.n + ' has fallen' : 'The attack on ' + wS.n + ' failed')) : r.hold ? 'You held the line for ' + held + ' wave' + (held === 1 ? '' : 's') : win ? (c.final ? 'Victory in Europe!' : c.gen + ' is beaten!') : 'Mission failed';
   const next = CHAPS[r.chap];
   const line = r.hold ? 'Your best squads are on the board below.' : win ? (c.final ? 'Hitler is beaten and the war in Europe is over. Great work, soldier.' : 'Mission ' + r.chap + ' is done. ' + (next.final ? 'All ten commanders are beaten. The final assault on Hitler is open.' : 'Level ' + (r.chap + 1) + ' is open: ' + next.gen + '.')) : 'You made it to round ' + r.chap + '-' + r.stage + '-' + r.room + '. You keep everything you picked up' + (S.net ? '.' : ', and you can retry from the start of Stage ' + r.chap + '-' + r.stage + '.');
   const line2 = r.war ? esc(r.warMsg || (S.net === 'guest' ? 'Your squad leader\'s war map is updated.' : '')) : null;
@@ -2192,7 +2195,7 @@ function hud(dt) {
   const p = S.me; if (!p) return;
   $('#hpU').style.width = clamp(p.hp / p.mhp * 100, 0, 100) + '%';
   $('#hpT').textContent = Math.ceil(p.hp) + ' / ' + p.mhp;
-  $('#roomL').textContent = (S.run.vet ? 'V ' : '') + (S.run.hold ? 'Wave ' + (((S.run.stage || 1) - 1) * 10 + S.run.room) : S.run.chap + '-' + (S.run.stage || 1) + '-' + S.run.room) + (S.rm && S.rm.boss ? ' Boss' : '');
+  $('#roomL').textContent = survHud() || ((S.run.vet ? 'V ' : '') + (S.run.hold ? 'Wave ' + (((S.run.stage || 1) - 1) * 10 + S.run.room) : S.run.chap + '-' + (S.run.stage || 1) + '-' + S.run.room) + (S.rm && S.rm.boss ? ' Boss' : ''));
   $('#hpBar').classList.toggle('veh', !!(p.tankT > 0 && p.veh));
   if (p.tankT > 0 && p.veh) { $('#hpU').style.width = clamp(p.vhp / p.vmhp * 100, 0, 100) + '%'; $('#hpT').textContent = (p.veh === 'tank' ? 'Tank ' : p.veh === 'run' ? 'Truck ' : 'Jeep ') + Math.ceil(p.vhp) + ' · You ' + Math.ceil(p.hp); }
   const ur = ultReady(), ub = $('#ultB'); ub.classList.toggle('on', ur); if (ur && ub.dataset.u !== window.myUlt()) { ub.dataset.u = window.myUlt(); ub.textContent = ultName(ub.dataset.u) + '!'; } $('#ultU').style.width = (p.ult || 0) + '%'; $('#ultM').classList.toggle('full', (p.ult || 0) >= 100);
@@ -2366,6 +2369,7 @@ function packMe(p) {
 }
 function netPres() {
   const base = { fr: 2, code: NET.code, role: NET.role, name: NET.name, cls: NET.cls, wp: myWeapon() };
+  if (S.me && S.scr === 'game' && survOn()) base.svl = S.me.svLives | 0;
   if (S.rvSend && S.time - S.rvSend.t < 1.5) { base.rv = S.rvSend.p; base.rvi = S.rvSend.id; }
   if (S.qcSend && S.time - S.qcSend.t < 4) base.qc = [S.qcSend.id, S.qcSend.k];
   if (NET.role === 'host') {
@@ -2385,6 +2389,7 @@ function netPres() {
       const pack = l => l.flatMap(b => [b.id, r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.k]);
       base.eb = pack(eb);
       { const hb = holdPres(); if (hb) base.hb = hb; }
+      if (S.sv && survOn()) base.sv = [S.run.kills | 0, S.sv.target | 0];
       while (JSON.stringify(base).length > 3900 && eb.length) { eb = eb.slice(Math.ceil(eb.length * .15)); base.eb = pack(eb); }
       while (JSON.stringify(base).length > 3900 && base.en.length) base.en = base.en.slice(0, base.en.length - 8);
     }
@@ -2522,6 +2527,7 @@ function readMate(peer, pr, isHost) {
   if (WEAPONS[pr.wp]) m.wp = pr.wp;
   m.name = cleanName(pr.name) || m.name;
   if (typeof pr.pk === 'number') m.pk = pr.pk;
+  if (typeof pr.svl === 'number') m.svl = pr.svl;
   return m;
 }
 function hostReadGuest(peer, pr) {
@@ -2577,6 +2583,7 @@ function guestReadHost(peer, pr) {
   }
   if (!S.rm) return;
   if (pr.hb) holdReadHost(pr.hb);
+  if (Array.isArray(pr.sv)) { S.svK = pr.sv[0] | 0; S.svT = pr.sv[1] | 0; }
   S.roomCleared = !!cleared;
   if (typeof pk === 'number' && pk > S.pk) S.pk = pk;
   if (PH[phI]) setPhase(PH[phI]);
@@ -3167,7 +3174,7 @@ const houseRound = () => !!(S.run && !S.run.hold && S.run.room === 3);
 const sabRound = () => !!(S.run && !S.run.hold && S.run.room === 4 && (S.run.stage || 1) % 2 === 1);
 const escRound = () => !!(S.run && !S.run.hold && S.run.room === 4 && (S.run.stage || 1) % 2 === 0);
 const ESC_K = 2;
-function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); else if (prisonRound()) setArenaTall(PR_K); }
+function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); else if (prisonRound()) setArenaTall(PR_K); else if (S.run && S.run.hold) holdArena(); }
 
 // ---------- house clearing: dark rooms off a long hallway, enemies waiting inside ----------
 function genHouseRoom(seed, chap) {
@@ -3326,10 +3333,10 @@ function escBot(p) {
 function modeSetup() {
   S.sab = null; S.escW = null;
   if (houseRound()) { S.rm = genHouseRoom(S.run.seed + (S.run.stage || 1) * 7919, S.run.chap); if (S.rm.house) setTimeout(() => toast('House to house! Clear every room. Stay sharp in the dark', 2.6), 60); }
-  escSetup(); driveSetup(); prisonSetup();
+  escSetup(); driveSetup(); prisonSetup(); survSetup();
 }
-function modeTick(dt) { sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); }
-const modeBlocksClear = () => !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks();
+function modeTick(dt) { sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); survTick(dt); }
+const modeBlocksClear = () => !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks() || survOn();
 
 // ---------- quick-time cutscenes ----------
 const QTE_KINDS = {
@@ -4491,13 +4498,18 @@ const WAR_EDGES = [['utah', 'omaha'], ['utah', 'cherb'], ['utah', 'caren'], ['om
 const WAR_ADJ = {}; for (const s of WAR_SEC) WAR_ADJ[s.id] = []; for (const [a, b] of WAR_EDGES) { WAR_ADJ[a].push(b); WAR_ADJ[b].push(a); }
 const warSec = id => WAR_SEC.find(s => s.id === id);
 const WAR_ATT_H = 8;          // hours you have to answer an enemy attack
-const WAR_TURN_H = 4;         // the enemy moves about every few hours, and after each of your battles
+const WAR_TURN_H = 4;
+// Build 24: every enemy area has an army. Deeper into Germany, more troops; a general's area much more.
+const warArmyFor = (s, round) => Math.round((600 + s.ch * 300 + (s.key ? 900 : 0)) * (1 + .25 * ((round | 0) - 1)) / 50) * 50;
+const warK = n => (n = Math.max(0, n | 0)) >= 1000 ? (n / 1000).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, '') + 'k' : String(n);
+function warArmyFix(w) { w.arm = w.arm || {}; for (const s of WAR_SEC) if (w.own[s.id] === 'e' && !(w.arm[s.id] > 0)) w.arm[s.id] = Math.round(warArmyFor(s, w.round) * (.7 + .15 * (w.str[s.id] | 0)) / 50) * 50; }         // the enemy moves about every few hours, and after each of your battles
 function warNew(round) {
   const W8 = { v: 1, round: round || 1, own: {}, str: {}, fort: {}, att: null, last: Date.now(), sup: Date.now(), log: [], won: false };
   for (const s of WAR_SEC) { W8.own[s.id] = s.id === 'omaha' || s.id === 'utah' ? 'a' : 'e'; W8.str[s.id] = Math.min(3, 1 + (s.key ? 1 : 0) + (W8.round > 1 ? 1 : 0)); W8.fort[s.id] = 0; }
+  warArmyFix(W8);
   return W8;
 }
-function warGet() { let w = store.get('fr_war'); if (!w || w.v !== 1 || !w.own) { w = warNew(1); store.set('fr_war', w); } return w; }
+function warGet() { let w = store.get('fr_war'); if (!w || w.v !== 1 || !w.own) { w = warNew(1); store.set('fr_war', w); } if (!w.arm) { warArmyFix(w); store.set('fr_war', w); } return w; }
 const warSave = w => store.set('fr_war', w);
 const warLog = (w, s) => { w.log.unshift({ t: Date.now(), s }); w.log = w.log.slice(0, 6); };
 const warFront = (w, id) => WAR_ADJ[id].some(n => w.own[n] !== w.own[id]);
@@ -4509,7 +4521,7 @@ function warEnemyTurn(w, why) {
     const s = warSec(w.att.id);
     if (w.own[s.id] === 'a') {
       if ((w.fort[s.id] | 0) > 0) { w.fort[s.id]--; msgs.push('Your defenses held ' + s.n + ', but they took damage'); warLog(w, 'Held ' + s.n + ' (defenses damaged)'); }
-      else { w.own[s.id] = 'e'; w.str[s.id] = 2; msgs.push('The enemy retook ' + s.n); warLog(w, 'Lost ' + s.n); }
+      else { w.own[s.id] = 'e'; w.str[s.id] = 2; w.arm[s.id] = Math.max(200, Math.round((w.att.force || warArmyFor(s, w.round) * .5) / 50) * 50); msgs.push('The enemy retook ' + s.n); warLog(w, 'Lost ' + s.n); }
     }
     w.att = null;
   }
@@ -4519,11 +4531,11 @@ function warEnemyTurn(w, why) {
       // smart pick: many enemy neighbours, weak defenses, recently taken, and the important places first
       const score = s => WAR_ADJ[s.id].filter(n => w.own[n] === 'e').length * 1.6 + (s.key ? 1.2 : 0) - (w.fort[s.id] | 0) * 1.5 + ((w.taken || {})[s.id] && now - w.taken[s.id] < 864e5 ? 1 : 0) + Math.random() * 1.4;
       const tgt = cand.sort((a, b) => score(b) - score(a))[0];
-      if (Math.random() < (why === 'battle' ? .55 : .8)) { w.att = { id: tgt.id, until: now + WAR_ATT_H * 36e5 }; msgs.push('Enemy counterattack on ' + tgt.n + '! Defend it within ' + WAR_ATT_H + ' hours'); warLog(w, 'Counterattack on ' + tgt.n); }
+      if (Math.random() < (why === 'battle' ? .55 : .8)) { const nb = WAR_ADJ[tgt.id].filter(n => w.own[n] === 'e').map(n => w.arm[n] | 0), force = Math.max(400, Math.round(.35 * Math.max(...nb, 1000) / 50) * 50); w.att = { id: tgt.id, until: now + WAR_ATT_H * 36e5, force, f0: force }; msgs.push('Enemy counterattack on ' + tgt.n + '! Defend it within ' + WAR_ATT_H + ' hours'); warLog(w, 'Counterattack on ' + tgt.n); }
     }
     // and it digs in somewhere on its own front
-    const ef = WAR_SEC.filter(s => w.own[s.id] === 'e' && warFront(w, s.id) && (w.str[s.id] | 0) < 3);
-    if (ef.length && Math.random() < .5) { const s = ef[Math.floor(Math.random() * ef.length)]; w.str[s.id]++; }
+    const ef = WAR_SEC.filter(s => w.own[s.id] === 'e' && warFront(w, s.id) && (w.str[s.id] | 0) < 3 && s.id !== w.lastFought);
+    if (ef.length && Math.random() < .5) { const s = ef[Math.floor(Math.random() * ef.length)]; w.str[s.id]++; w.arm[s.id] = Math.min(Math.round(warArmyFor(s, w.round) * 1.4), Math.round((w.arm[s.id] | 0) * 1.06 / 50) * 50); }
   }
   w.last = now;
   return msgs;
@@ -4553,32 +4565,38 @@ function warRender() {
   $('#warPct').textContent = (warSquad() ? 'With your squad · ' : '') + (w.won ? 'Europe is free!' : 'The enemy holds ' + p + '% of the map');
   $('#warBar').style.width = (100 - p) + '%'; $('#warNew').style.display = w.won ? '' : 'none';
   const s = WAR.sel ? warSec(WAR.sel) : null, box = $('#warInfo');
-  if (!s) { box.innerHTML = `<p class="muted">Tap an area on the map. Gray is enemy ground; you can attack the areas next to yours. Areas with a general take a full fight against him.</p>${w.log.length ? '<p class="muted" style="font-size:14px">' + w.log.slice(0, 3).map(l => esc(l.s)).join('<br>') + '</p>' : ''}`; return; }
+  if (!s) { box.innerHTML = `<p class="muted">Tap an area on the map. Gray is enemy ground; you can attack the areas next to yours. Each enemy area has an army. You get 3 deployments per battle, and every kill comes off their army until it's wiped out.</p>${w.log.length ? '<p class="muted" style="font-size:14px">' + w.log.slice(0, 3).map(l => esc(l.s)).join('<br>') + '</p>' : ''}`; return; }
   const own = w.own[s.id], att = w.att && w.att.id === s.id, hrs = att ? Math.max(0, (w.att.until - Date.now()) / 36e5) : 0, f = w.fort[s.id] | 0, str = w.str[s.id] | 0;
   const gen = s.key ? (CHAPS[s.ch - 1].final ? 'Hitler himself' : CHAPS[s.ch - 1].gen) : null;
-  let html = `<h3 style="margin:0 0 4px">${esc(s.n)}</h3><p class="muted" style="margin:0 0 8px">${own === 'a' ? 'Yours' + (f ? ' · Defenses ' + f + '/3' : '') : 'Enemy held · Strength ' + '●'.repeat(str) + '○'.repeat(3 - str)}${gen ? ' · ' + esc(gen) : ''} · Mission ${s.ch}, stage ${s.st}</p>`;
-  if (att) html += `<p style="color:#ff8a6a;margin:0 0 8px">Under attack. Defend within ${(() => { const m = Math.ceil(hrs * 60), h = Math.floor(m / 60); return (h ? h + ' h ' : '') + (m % 60) + ' min'; })()} or it falls${f ? ' (your defenses take the hit first)' : ''}.</p><button class="main" id="warDef" style="width:100%">Defend ${esc(s.n)}</button>`;
-  else if (own === 'e' && warCanAttack(w, s)) html += `<button class="main" id="warGo" style="width:100%">Attack ${esc(s.n)}</button>`;
+  let html = `<h3 style="margin:0 0 4px">${esc(s.n)}</h3><p class="muted" style="margin:0 0 8px">${own === 'a' ? 'Yours' + (f ? ' · Defenses ' + f + '/3' : '') : 'Enemy held · Army ' + (w.arm[s.id] | 0).toLocaleString()}${gen ? ' · ' + esc(gen) : ''} · Mission ${s.ch}</p>`;
+  if (att) html += `<p style="color:#ff8a6a;margin:0 0 8px">Under attack by ${(w.att.force | 0).toLocaleString()} troops. Kill them all within ${(() => { const m = Math.ceil(hrs * 60), h = Math.floor(m / 60); return (h ? h + ' h ' : '') + (m % 60) + ' min'; })()} or it falls${f ? ' (your defenses take the hit first)' : ''}.</p><button class="main" id="warDef" style="width:100%">Defend ${esc(s.n)}</button>`;
+  else if (own === 'e' && warCanAttack(w, s)) html += `<button class="main" id="warGo" style="width:100%">Attack ${esc(s.n)} · ${warK(w.arm[s.id])} troops</button>`;
   else if (own === 'e') html += `<p class="muted">Take an area next to it first.</p>`;
   if (own === 'a' && f < 3) { const cost = 150 * (f + 1); html += `<button id="warFort" style="width:100%;margin-top:8px" ${META.coins >= cost ? '' : 'disabled'}>Fortify · 🪙 ${cost}</button>`; }
   box.innerHTML = html;
-  const go2 = def => { const sd = warSec(WAR.sel); cancelAnimationFrame(WAR.raf); if (warSquad()) { UI.retLobby = false; netHostStart({ chap: sd.ch, stage: sd.st, seed: (Math.random() * 1e9) | 0, vet: (warGet().str[sd.id] | 0) >= 3 && !def, war: sd.id, warDef: def }); return; } startRun({ cls: UI.cls, chap: sd.ch, stage: sd.st, seed: (Math.random() * 1e9) | 0, short: true, vet: (warGet().str[sd.id] | 0) >= 3 && !def, war: sd.id, warDef: def }); };
+  const go2 = def => { const sd = warSec(WAR.sel); cancelAnimationFrame(WAR.raf); if (warSquad()) { UI.retLobby = false; netHostStart({ chap: sd.ch, stage: 1, seed: (Math.random() * 1e9) | 0, vet: false, war: sd.id, warDef: def }); return; } startRun({ cls: UI.cls, chap: sd.ch, stage: 1, seed: (Math.random() * 1e9) | 0, short: true, vet: false, war: sd.id, warDef: def }); };
   const a = $('#warGo'); if (a) a.onclick = () => go2(false);
   const d = $('#warDef'); if (d) d.onclick = () => go2(true);
   const fo = $('#warFort'); if (fo) fo.onclick = () => { const w2 = warGet(), c = 150 * ((w2.fort[s.id] | 0) + 1); if (META.coins < c) return; META.coins -= c; saveMeta(); w2.fort[s.id] = (w2.fort[s.id] | 0) + 1; warSave(w2); sfx('pick'); toast(s.n + ' fortified', 1.4); warRender(); };
 }
-// called when a war battle ends
+// called when a war battle ends. Build 24: every kill comes off their army
 function warBattleEnd(win) {
   const r = S.run; if (!r || !r.war || r.warDone) return null; r.warDone = true;
-  if (S.net === 'guest') { r.warMsg = win ? 'Your squad leader\'s war map is updated.' : ''; return null; }
+  const k = S.net === 'guest' ? Math.max(S.svK | 0, r.kills | 0) : r.kills | 0;
+  if (S.net === 'guest') { r.warTitle = win ? null : 'Your squad took out ' + k.toLocaleString() + ' troops'; r.warMsg = 'Your squad leader\'s war map is updated.'; return null; }
   const w = warGet(), s = warSec(r.war); let msg = '';
   if (r.warDef) {
-    if (win) { if (w.att && w.att.id === s.id) w.att = null; w.fort[s.id] = Math.min(3, (w.fort[s.id] | 0) + 1); msg = 'You held ' + s.n + ' and dug in deeper.'; warLog(w, 'Held ' + s.n); }
-    else { w.own[s.id] = 'e'; w.str[s.id] = 2; if (w.att && w.att.id === s.id) w.att = null; msg = 'The enemy took ' + s.n + '.'; warLog(w, 'Lost ' + s.n); }
-  } else if (win) {
-    w.own[s.id] = 'a'; w.fort[s.id] = 0; w.taken = w.taken || {}; w.taken[s.id] = Date.now(); msg = s.n + ' is free.'; warLog(w, 'Took ' + s.n);
-    if (s.id === 'bunk') { w.won = true; w.att = null; msg = 'The Bunker has fallen. Europe is free!'; }
-  } else { w.str[s.id] = Math.min(3, (w.str[s.id] | 0) + 1); msg = 'The attack on ' + s.n + ' failed, and the enemy there is stronger now.'; warLog(w, 'Attack on ' + s.n + ' failed'); }
+    const left = w.att && w.att.id === s.id ? Math.max(0, (w.att.force | 0) - k) : 0;
+    if (win || left <= 0) { if (w.att && w.att.id === s.id) w.att = null; w.fort[s.id] = Math.min(3, (w.fort[s.id] | 0) + 1); msg = 'You took out ' + k.toLocaleString() + ' attackers and broke their attack. ' + s.n + ' is dug in deeper.'; warLog(w, 'Held ' + s.n); r.warTitle = s.n + ' held!'; }
+    else { w.att.force = left; msg = 'You took out ' + k.toLocaleString() + '. Their attack force still has ' + left.toLocaleString() + ' troops. Go back in before the deadline, or the area falls.'; warLog(w, k + ' attackers down at ' + s.n); r.warTitle = k.toLocaleString() + ' attackers down'; }
+  } else {
+    const left = Math.max(0, (w.arm[s.id] | 0) - k);
+    if (win || left <= 0) {
+      w.own[s.id] = 'a'; w.fort[s.id] = 0; w.arm[s.id] = 0; w.taken = w.taken || {}; w.taken[s.id] = Date.now(); msg = 'Their army is wiped out. ' + s.n + ' is free.'; warLog(w, 'Took ' + s.n); r.warTitle = s.n + ' is free!';
+      if (s.id === 'bunk') { w.won = true; w.att = null; msg = 'The Bunker has fallen. Europe is free!'; }
+    } else { w.arm[s.id] = left; msg = 'You took out ' + k.toLocaleString() + ' troops. ' + left.toLocaleString() + ' are still holding ' + s.n + '.'; warLog(w, k + ' troops down at ' + s.n); r.warTitle = k.toLocaleString() + ' troops down'; }
+  }
+  w.lastFought = s.id;
   const m2 = w.won ? [] : warEnemyTurn(w, 'battle');
   if (m2.length) msg += ' ' + m2.join('. ') + '.';
   warSave(w); r.warMsg = msg; return msg;
@@ -4608,7 +4626,7 @@ function warDraw() {
     g.fillStyle = mine ? '#3d7bd6' : '#6e746c'; g.strokeStyle = '#1a1a1a'; g.lineWidth = 2;
     g.beginPath(); if (s.key) { g.rect(x - r, y - r, r * 2, r * 2); } else g.arc(x, y, r, 0, TAU); g.fill(); g.stroke();
     if (mine) { g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .28 : r * .62; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); const f = w.fort[s.id] | 0; for (let i = 0; i < f; i++) { g.fillStyle = '#ffd65a'; g.fillRect(x - 9 + i * 7, y + r + 3, 5, 5); } }
-    else { const st = w.str[s.id] | 0; g.fillStyle = '#1e1e1e'; for (let i = 0; i < st; i++) { g.beginPath(); g.arc(x - (st - 1) * 4 + i * 8, y, 2.6, 0, TAU); g.fill(); } }
+    else { g.font = '800 10px "Barlow Condensed",sans-serif'; g.fillStyle = '#fff'; g.fillText(warK(w.arm[s.id]), x, y + 3.5); g.font = '700 12px "Barlow Condensed",sans-serif'; }
     if (WAR.sel === s.id) { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, r + 11, 0, TAU); g.stroke(); }
     g.lineWidth = 3; g.strokeStyle = 'rgba(255,248,230,.85)'; g.strokeText(s.n, x, y - r - 6); g.fillStyle = '#2a2418'; g.fillText(s.n, x, y - r - 6);
   }
@@ -5042,27 +5060,33 @@ const HB_NAMES = ['Pvt. Miller', 'Pvt. Ortiz', 'Cpl. Kowalski', 'Pvt. Brooks', '
 const HB_DEF_T = ['mg', 'wall', 'wire', 'mine'];
 const holdOn = () => !!(S.run && S.run.hold);
 const holdWave = () => S.run ? ((S.run.stage || 1) - 1) * 10 + S.run.room : 0;
+// Build 24: the camp sits in the middle of a tall field and the enemy comes from every side
+const HB_K = 1.45;
+const hbCY = () => Math.round(H / 2);
+function holdArena() { setArenaTall(HB_K); SPAWN.y = hbCY() + 20; }
+const hbRing = () => ({ rx: Math.min(W / 2 - 70, 150), ry: 150 });
 // fixed spots, worked out from the arena so every phone agrees
 function hbSpots() {
-  const cy = H - 150;
+  const cy = hbCY(), { rx, ry } = hbRing(), out = (dx, dy, m) => ({ x: clamp(CXA + dx, WALL + m, W - WALL - m), y: clamp(cy + dy, DOOR_Y + m, H - WALL - m) });
+  const ang = (n, off) => Array.from({ length: n }, (_, i) => off + i * TAU / n);
   return {
-    post: [[-55, -40], [55, -40], [-125, -15], [125, -15], [-185, 25], [185, 25]].map(([dx, dy]) => ({ x: CXA + dx * (W > 380 ? 1.1 : .9), y: cy + dy })),
-    mg: [[-80, -150], [80, -150], [-170, -95], [170, -95]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 30, W - WALL - 30), y: cy + dy })),
-    wall: [[-45, -205], [45, -205], [-135, -175], [135, -175], [-215, -130], [215, -130]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 35, W - WALL - 35), y: cy + dy })),
-    wire: [[0, -290], [-130, -270], [130, -270], [0, -360]].map(([dx, dy]) => ({ x: CXA + dx, y: cy + dy, w: 110, h: 26 })),
-    mine: [[-60, -330], [60, -330], [-170, -320], [170, -320], [0, -420], [-110, -410], [110, -410], [-200, -400], [200, -400], [0, -250]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 20, W - WALL - 20), y: Math.max(DOOR_Y + 80, cy + dy) }))
+    post: ang(6, -Math.PI / 2).map(a => out(Math.cos(a) * 58, Math.sin(a) * 58, 20)),
+    mg: ang(4, -Math.PI / 4).map(a => out(Math.cos(a) * rx * .72, Math.sin(a) * ry * .72, 30)),
+    wall: ang(8, -Math.PI / 2 + Math.PI / 8).map(a => { const o = out(Math.cos(a) * (rx + 38), Math.sin(a) * (ry + 38), 30); o.v = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)); return o; }),
+    wire: [[0, -1], [0, 1], [-1, 0], [1, 0]].map(([dx, dy]) => { const v = dx !== 0, o = out(dx * (rx + 60), dy * (ry + 105), 26); o.w = v ? 26 : 120; o.h = v ? 110 : 26; return o; }),
+    mine: ang(10, -Math.PI / 2).map(a => out(Math.cos(a) * (rx + 85), Math.sin(a) * (ry + 150), 20))
   };
 }
-// the camp: a ring of sandbags around the bottom of the hill, a few supply crates, open ground up top
+// the camp: a ring of sandbags with four gaps, a few supply crates in the middle
 function genHoldCamp(chap) {
   const rm = { seed: 777, chap, room: 1, g: 9999, boss: false, obs: [], cells: [], hold: 1, ver: 0 };
-  const cy = H - 150;
-  for (let i = 0; i < 13; i++) {
-    const a = Math.PI + .2 + i * (Math.PI - .4) / 12; if (i === 6 || i === 3 || i === 9) continue;
-    const x = CXA + Math.cos(a) * Math.min(W / 2 - 40, 230), y = cy + 20 + Math.sin(a) * 120;
-    rm.obs.push({ x: Math.round(x - 15), y: Math.round(y - 15), w: 30, h: 30, k: 1 });
+  const cy = hbCY(), { rx, ry } = hbRing(), N = 20;
+  for (let i = 0; i < N; i++) {
+    if (i % 5 === 0) continue; // gaps at the top, right, bottom and left
+    const a = -Math.PI / 2 + i * TAU / N, x = CXA + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+    rm.obs.push({ x: Math.round(x - 14), y: Math.round(y - 14), w: 28, h: 28, k: 1 });
   }
-  for (const [dx, dy] of [[-30, 40], [30, 40], [-95, 55], [95, 55]]) rm.obs.push({ x: Math.round(CXA + dx - 12), y: Math.round(cy + dy - 12), w: 24, h: 24, k: 2 });
+  for (const [dx, dy] of [[-28, -24], [28, 24], [-30, 30], [32, -28]]) rm.obs.push({ x: Math.round(CXA + dx - 11), y: Math.round(cy + dy - 11), w: 22, h: 22, k: 2 });
   hbWallsInto(rm);
   buildNav(rm);
   return rm;
@@ -5070,7 +5094,7 @@ function genHoldCamp(chap) {
 function hbWallsInto(rm) {
   rm.obs = rm.obs.filter(o => !o.hbw);
   const sp = hbSpots();
-  for (const d of S.defs || []) if (d.t === 'wall' && sp.wall[d.slot]) { const s = sp.wall[d.slot]; rm.obs.push({ x: Math.round(s.x - 30), y: Math.round(s.y - 12), w: 60, h: 24, k: 1, hbw: 1 }); }
+  for (const d of S.defs || []) if (d.t === 'wall' && sp.wall[d.slot]) { const s = sp.wall[d.slot]; rm.obs.push(s.v ? { x: Math.round(s.x - 12), y: Math.round(s.y - 30), w: 24, h: 60, k: 1, hbw: 1 } : { x: Math.round(s.x - 30), y: Math.round(s.y - 12), w: 60, h: 24, k: 1, hbw: 1 }); }
 }
 function hbRebuildWalls() { if (!S.rm || !S.rm.hold) return; hbWallsInto(S.rm); buildNav(S.rm); S.rm.ver = (S.rm.ver || 0) + 1; S.flowAll = bfs(S.rm, [navCell(SPAWN.x, SPAWN.y)]); S.botPath = bfs(S.rm, [navCell(CXA, 30)]); }
 // a fresh war: three riflemen, no defenses, an empty war chest
@@ -5105,24 +5129,41 @@ const hbAllyDmg = () => (8.5 + 1.5 * (S.run.chap - 1)) * (1 + .25 * (S.hbLv || 0
 function holdTick(dt) {
   if (!holdOn() || !S.allies) return;
   const fight = S.phase === 'fight', sp = hbSpots();
+  const cy = hbCY(), { rx, ry } = hbRing(), live = S.allies.filter(a => !a.dead);
   for (const a of S.allies) {
     if (a.dead) continue;
     const post = sp.post[a.slot] || { x: a.x, y: a.y };
-    const tgt = fight ? nearestEnemy(a.x, a.y, 340, true) : null;
-    // keep to your post, step back if something gets too close
-    let gx = post.x, gy = post.y;
-    if (tgt && dist2(tgt.x, tgt.y, a.x, a.y) < 70 * 70) { const k = Math.atan2(a.y - tgt.y, a.x - tgt.x); gx = a.x + Math.cos(k) * 40; gy = a.y + Math.sin(k) * 40; }
+    const tgt = fight ? nearestEnemy(a.x, a.y, 360, true) || nearestEnemy(a.x, a.y, 520, false) : null;
+    // Build 24: the squad moves. They shift to the side of the camp under attack, spread out, strafe
+    // while they shoot, back off from anyone too close, and the medic runs to whoever is hurt.
+    a.mvT = (a.mvT || 0) - dt;
+    if (a.mvT <= 0 || a.gx == null) {
+      a.mvT = (a.cls === 'mg' ? 4 : a.cls === 'scout' ? 1.8 : 2.6) + R() * 1.5;
+      let gx = post.x + rnd(-30, 30), gy = post.y + rnd(-30, 30);
+      if (fight && tgt) {
+        const th = Math.atan2(tgt.y - cy, tgt.x - CXA), reach = a.cls === 'scout' ? .8 : a.cls === 'mg' ? .6 : .74, spread = ((live.indexOf(a) + .5) - live.length / 2) * .32 + rnd(-.15, .15), k = th + spread;
+        gx = CXA + Math.cos(k) * rx * reach; gy = cy + Math.sin(k) * ry * reach;
+      }
+      if (a.cls === 'medic') { const hurt = live.filter(b => b !== a && b.hp < b.mhp * .7).sort((p, q) => p.hp / p.mhp - q.hp / q.mhp)[0]; if (hurt) { gx = hurt.x + rnd(-25, 25); gy = hurt.y + rnd(-25, 25); a.mvT = 1.2; } }
+      a.gx = clamp(gx, CXA - rx * .8, CXA + rx * .8); a.gy = clamp(gy, cy - ry * .8, cy + ry * .8);
+    }
+    let gx = a.gx, gy = a.gy;
+    if (tgt) {
+      const dd = dist2(tgt.x, tgt.y, a.x, a.y), side = Math.atan2(tgt.y - a.y, tgt.x - a.x) + Math.PI / 2, sw = Math.sin(S.time * 1.7 + a.id * 2.1) * 22;
+      gx += Math.cos(side) * sw; gy += Math.sin(side) * sw;
+      if (dd < 80 * 80) { const k = Math.atan2(a.y - tgt.y, a.x - tgt.x); gx = a.x + Math.cos(k) * 50; gy = a.y + Math.sin(k) * 50; }
+    }
     const dx = gx - a.x, dy = gy - a.y, d = Math.hypot(dx, dy);
-    a.moving = d > 6; if (a.moving) { const s = Math.min(d, 85 * dt); a.x += dx / d * s; a.y += dy / d * s; collideCircle(S.rm, a, 10, false, false); }
+    a.moving = d > 6; if (a.moving) { const s = Math.min(d, (a.cls === 'scout' ? 110 : 92) * dt); a.x += dx / d * s; a.y += dy / d * s; collideCircle(S.rm, a, 10, false, false); }
     if (tgt) {
       const ta = Math.atan2(tgt.y - a.y, tgt.x - a.x); a.aim += angDiff(a.aim, ta) * Math.min(1, dt * 10);
       a.cd -= dt;
-      if (a.cd <= 0 && Math.abs(angDiff(a.aim, ta)) < .3) {
+      if (a.cd <= 0 && Math.abs(angDiff(a.aim, ta)) < .3 && dist2(tgt.x, tgt.y, a.x, a.y) < 380 * 380) {
         a.cd = (a.cls === 'mg' ? .22 : .5) / (1 + .1 * (S.hbLv || 0)); a.shots++;
         const sa = a.aim + rnd(-.06, .06);
-        addPB({ x: a.x + Math.cos(sa) * 12, y: a.y + Math.sin(sa) * 12, vx: Math.cos(sa) * 480, vy: Math.sin(sa) * 480, life: .8, dmg: hbAllyDmg() * (a.cls === 'mg' ? .55 : 1), r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: a });
+        addPB({ x: a.x + Math.cos(sa) * 12, y: a.y + Math.sin(sa) * 12, vx: Math.cos(sa) * 480, vy: Math.sin(sa) * 480, life: .8, dmg: hbAllyDmg() * (a.cls === 'mg' ? .55 : 1), r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: a, thru: 1 });
       }
-    } else a.aim += angDiff(a.aim, -Math.PI / 2) * Math.min(1, dt * 2);
+    } else a.aim += angDiff(a.aim, Math.atan2(a.y - cy, a.x - CXA)) * Math.min(1, dt * 2);
     if (a.cls === 'medic' && fight) for (const b of S.allies) if (!b.dead && b !== a && dist2(a.x, a.y, b.x, b.y) < 120 * 120) b.hp = Math.min(b.mhp, b.hp + 2.5 * dt);
   }
   for (const d of S.defs) {
@@ -5132,7 +5173,7 @@ function holdTick(dt) {
       if (tgt) {
         const ta = Math.atan2(tgt.y - d.y, tgt.x - d.x); d.aim = (d.aim == null ? -Math.PI / 2 : d.aim) + angDiff(d.aim == null ? -Math.PI / 2 : d.aim, ta) * Math.min(1, dt * 8);
         d.cd = (d.cd || 0) - dt;
-        if (d.cd <= 0) { d.cd = .15; d.shots = (d.shots || 0) + 1; const sa = d.aim + rnd(-.08, .08); addPB({ x: d.x + Math.cos(sa) * 18, y: d.y + Math.sin(sa) * 18, vx: Math.cos(sa) * 520, vy: Math.sin(sa) * 520, life: .8, dmg: hbAllyDmg() * .5, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: d }); }
+        if (d.cd <= 0) { d.cd = .15; d.shots = (d.shots || 0) + 1; const sa = d.aim + rnd(-.08, .08); addPB({ x: d.x + Math.cos(sa) * 18, y: d.y + Math.sin(sa) * 18, vx: Math.cos(sa) * 520, vy: Math.sin(sa) * 520, life: .8, dmg: hbAllyDmg() * .5, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: d, thru: 1 }); }
       }
     }
   }
@@ -5238,19 +5279,29 @@ function holdPrepDone() {
 }
 function hbBotShop() { for (let k = 0; k < 6; k++) { const ok = HB_SHOP.filter(i => i.ok() && i.c() <= (S.hbPts || 0)); if (!ok.length) break; hbBuy(ok[Math.floor(R() * ok.length)].id); } closeOv(); }
 // waves: the enemy comes over the top of the hill and around the sides, more of them every wave
+// a spot on the edge of the field: top, bottom, and down both sides above and below the camp
+function hbEdge() {
+  const cy = hbCY(), { ry } = hbRing(), q = Math.floor(R() * 6);
+  for (let k = 0; k < 8; k++) {
+    let x, y;
+    if (q === 0) { x = rnd(WALL + 30, W - WALL - 30); y = DOOR_Y + rnd(10, 50); }
+    else if (q === 1) { x = rnd(WALL + 30, W - WALL - 30); y = H - WALL - rnd(20, 50); }
+    else { x = q % 2 ? WALL + 22 : W - WALL - 22; y = q < 4 ? rnd(DOOR_Y + 40, cy - ry - 90) : rnd(cy + ry + 90, H - 60); }
+    if (!S.rm || !S.rm.block || !S.rm.block[navCell(x, y)]) return { x, y };
+  }
+  return { x: CXA, y: DOOR_Y + 30 };
+}
 function holdPlan(n) {
   const w = holdWave(), lvl = Math.min(22, 2 + Math.floor(w * .8) + (S.run.chap - 1));
   const pool = ['grunt', 'grunt', 'grunt', 'rusher', 'gunner', 'smgE', 'officer', 'sniper', 'mortar', 'shield', 'pyro', 'heavy', 'medicE', 'sapper', 'rkt', 'dogh', 'mtn', 'radio'].filter(t => EN[t] && (EN[t].from || 0) <= lvl + 2);
   const count = Math.round((5 + w * 1.4) * (1 + .5 * (n - 1)) * vetK('budget'));
   for (let i = 0; i < count; i++) {
-    const side = R(); let x, y;
-    if (side < .6) { x = rnd(WALL + 30, W - WALL - 30); y = DOOR_Y + rnd(10, 60); }
-    else { x = side < .8 ? WALL + 22 : W - WALL - 22; y = rnd(DOOR_Y + 40, H * .55); }
+    const { x, y } = hbEdge();
     S.spawnQ.push({ t: .8 + i * Math.max(.45, 1.6 - w * .03) + rnd(0, .4), type: pool[Math.floor(R() * pool.length)], x, y });
   }
   // armor joins in from wave 5
   const nv = w >= 5 ? Math.floor((w - 1) / 5) : 0;
-  for (let i = 0; i < Math.min(4, nv); i++) S.spawnQ.push({ t: 4 + i * 6, type: ['acar', 'htrack', 'panzer', 'tankette'].filter(t => EN[t])[Math.min(3, Math.floor(w / 12))] || 'acar', x: rnd(WALL + 60, W - WALL - 60), y: DOOR_Y + 30 });
+  for (let i = 0; i < Math.min(4, nv); i++) S.spawnQ.push({ t: 4 + i * 6, type: ['acar', 'htrack', 'panzer', 'tankette'].filter(t => EN[t])[Math.min(3, Math.floor(w / 12))] || 'acar', x: rnd(WALL + 60, W - WALL - 60), y: i % 2 ? H - 60 : DOOR_Y + 30 });
 }
 // ---------- network: the leader sends the squad and defenses; squadmates send their team buys ----------
 function holdPres() {
@@ -5292,7 +5343,7 @@ function holdReadHost(hb) {
   S.hbLv = hb.l | 0;
 }
 // a squadmate's phone shows the squad's shots, for looks only
-function hbGhostShot(o) { const t = nearestEnemy(o.x, o.y, 380, false); if (!t) return; const a = Math.atan2(t.y - o.y, t.x - o.x); addPB({ x: o.x, y: o.y, vx: Math.cos(a) * 480, vy: Math.sin(a) * 480, life: .7, dmg: 0, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: false }); }
+function hbGhostShot(o) { const t = nearestEnemy(o.x, o.y, 380, false); if (!t) return; const a = Math.atan2(t.y - o.y, t.x - o.x); addPB({ x: o.x, y: o.y, vx: Math.cos(a) * 480, vy: Math.sin(a) * 480, life: .7, dmg: 0, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: false, thru: 1 }); }
 // smooth the squad on squadmates' phones
 function holdLocal(dt) {
   if (!holdOn()) return;
@@ -5321,9 +5372,79 @@ function holdDraw2D(g) {
   if (!holdOn() || !S.allies) return;
   const sp = hbSpots();
   for (const d of S.defs || []) {
-    if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; g.strokeStyle = '#6b6b6b'; g.lineWidth = 2; for (let x = s.x - s.w / 2; x < s.x + s.w / 2; x += 10) { g.beginPath(); g.moveTo(x, s.y - s.h / 2); g.lineTo(x + 10, s.y + s.h / 2); g.moveTo(x + 10, s.y - s.h / 2); g.lineTo(x, s.y + s.h / 2); g.stroke(); } }
+    if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; g.strokeStyle = '#6b6b6b'; g.lineWidth = 2; if (s.h > s.w) { g.strokeRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h); continue; } for (let x = s.x - s.w / 2; x < s.x + s.w / 2; x += 10) { g.beginPath(); g.moveTo(x, s.y - s.h / 2); g.lineTo(x + 10, s.y + s.h / 2); g.moveTo(x + 10, s.y - s.h / 2); g.lineTo(x, s.y + s.h / 2); g.stroke(); } }
     else if (d.t === 'mine' && d.hp > 0) { const s = sp.mine[d.slot]; if (!s) continue; g.fillStyle = '#3d3d36'; g.beginPath(); g.arc(s.x, s.y, 7, 0, TAU); g.fill(); }
     else if (d.t === 'mg') { const s = sp.mg[d.slot]; if (!s) continue; g.fillStyle = '#b39a62'; g.beginPath(); g.arc(s.x, s.y, 16, 0, TAU); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 4; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x + Math.cos(d.aim || 0) * 22, s.y + Math.sin(d.aim || 0) * 22); g.stroke(); }
   }
   for (const a of S.allies) { if (a.dead) continue; drawSoldier(g, a.x, a.y, a.aim, a.cls, {}); }
+}
+// ===== Build 24: war map battles are survival fights. Every enemy area has an army. You get 3 deployments:
+// fight until you go down, get sent back in, and every kill comes off their army. Wipe the army out and the
+// area is yours. Upgrades are few: a supply drop now and then as the kills pile up. =====
+const survOn = () => !!(S.run && S.run.war);
+const SURV_LIVES = 3;
+const SURV_UPS = [40, 120, 250, 450, 700, 1000, 1400];
+function survSetup() {
+  if (!survOn()) { S.sv = null; return; }
+  if (S.sv && S.sv.run === S.run) return;
+  let target = 0;
+  if (S.net !== 'guest') { const w = warGet(), s = warSec(S.run.war); target = S.run.warDef ? (w.att && w.att.id === s.id ? w.att.force | 0 : 0) : (w.arm || {})[s.id] | 0; if (!target) target = warArmyFor(s, w.round); }
+  S.sv = { run: S.run, t: 0, spT: 1.2, target, k: 0 };
+  S.run.dmgS = (S.run.dmgS || 1) * .8; // a horde fight: lots of them, each one hits a little softer
+  S.me.svLives = SURV_LIVES - 1; S.me.svUps = 0; S.me.svDnT = 0;
+}
+const survKills = () => (S.net === 'guest' ? (S.svK | 0) : (S.run.kills | 0));
+// the host: keep them coming, harder the longer the fight goes
+function survTick(dt) {
+  const V = S.sv; if (!V || !survOn() || S.phase !== 'fight') return;
+  V.t += dt;
+  if (V.target && S.run.kills >= V.target) { V.won = true; warBattleEnd(true); setPhase('win'); return; }
+  const n = S.run.n || 1, t = V.t;
+  const cap = Math.min(40, 7 + 3 * (n - 1) + Math.floor(t / 10));
+  V.spT -= dt;
+  if (V.spT > 0 || S.en.length + S.spawnQ.length >= cap) return;
+  V.spT = Math.max(.18, 1.1 - t * .005) / (1 + .35 * (n - 1));
+  const lvl = Math.min(22, S.run.chap + Math.floor(t / 25));
+  const pool = ['grunt', 'grunt', 'grunt', 'rusher', 'gunner', 'smgE', 'officer', 'sniper', 'mortar', 'shield', 'pyro', 'heavy', 'medicE', 'sapper', 'rkt', 'dogh', 'mtn', 'radio', 'ghost'].filter(x => EN[x] && (EN[x].from || 0) <= lvl + 2);
+  const k = 1 + (R() < Math.min(.6, t / 200) ? 1 : 0) + (R() < Math.min(.4, t / 400) ? 1 : 0), pl = playersAlive();
+  for (let i = 0; i < k; i++) {
+    let x, y, tries = 0;
+    do { const side = R(); if (side < .5) { x = rnd(WALL + 30, W - WALL - 30); y = DOOR_Y + rnd(10, 50); } else { x = side < .75 ? WALL + 22 : W - WALL - 22; y = rnd(DOOR_Y + 40, H - 80); } tries++; } while (tries < 8 && (S.rm.block[navCell(x, y)] || pl.some(p => dist2(p.x, p.y, x, y) < 170 * 170)));
+    S.spawnQ.push({ t: .1 + i * .25, type: pool[Math.floor(R() * pool.length)], x, y, mk: .55 * (1 + t / 160) });
+  }
+  if (t > 60 && R() < .04) S.spawnQ.push({ t: .5, type: lvl >= 12 ? (R() < .5 ? 'panzer' : 'htrack') : 'acar', x: rnd(WALL + 60, W - WALL - 60), y: DOOR_Y + 30 });
+}
+// every phone: supply drops as the squad's kills pile up, and getting sent back in after going down
+function survLocal(dt) {
+  const V = S.sv, p = S.me; if (!V || !survOn() || !p) return;
+  const k = survKills();
+  while ((p.svUps | 0) < SURV_UPS.length && k >= SURV_UPS[p.svUps | 0]) {
+    p.svUps = (p.svUps | 0) + 1;
+    let id = null; try { const o = offerPicks(p); id = o && o[0]; } catch (e) { id = null; }
+    if (id) { applyPick(p, id); banner('Supply drop', (UP[id] ? UP[id].n : 'An upgrade') + ' for ' + k + ' kills'); }
+  }
+  if (p.dn && (p.svLives | 0) > 0 && S.phase === 'fight') {
+    p.svDnT = (p.svDnT || 0) + dt;
+    if (p.svDnT > 2.5) {
+      p.svDnT = 0; p.svLives--; p.dn = false; p.hp = p.mhp; p.iframe = 3.5;
+      // come back in wherever it's quietest
+      let best = null, bd = -1;
+      for (const c of [{ x: SPAWN.x, y: SPAWN.y }, { x: WALL + 50, y: H - 70 }, { x: W - WALL - 50, y: H - 70 }, { x: CXA, y: H * .6 }, { x: WALL + 50, y: H * .5 }, { x: W - WALL - 50, y: H * .5 }]) { if (S.rm.block && S.rm.block[navCell(c.x, c.y)]) continue; let m = 1e12; for (const e of S.en) m = Math.min(m, dist2(e.x, e.y, c.x, c.y)); if (m > bd) { bd = m; best = c; } }
+      best = best || SPAWN; p.x = best.x + rnd(-12, 12); p.y = best.y; p.aim = -Math.PI / 2;
+      S.eb = S.eb.filter(b => dist2(b.x, b.y, p.x, p.y) > 200 * 200);
+      toast('Deployment ' + (SURV_LIVES - p.svLives) + ' of ' + SURV_LIVES + '. Back in!', 1.8); sfx('door');
+    }
+  }
+}
+// does anyone still have a deployment left? Then the battle isn't over.
+function survLivesLeft() {
+  if (!survOn()) return false;
+  if (S.me && (S.me.svLives | 0) > 0) return true;
+  for (const m of S.mates.values()) if (m.inGame && !m.leftAt && (m.svl | 0) > 0) return true;
+  return false;
+}
+function survHud() {
+  if (!survOn() || !S.sv) return null;
+  const k = survKills(), tg = S.net === 'guest' ? (S.svT | 0) : S.sv.target, left = Math.max(0, tg - k), lv = S.me ? (S.me.svLives | 0) + (S.me.dn ? 0 : 1) : 0;
+  return k + ' kills · ' + left.toLocaleString() + ' left · ' + '♥'.repeat(Math.max(0, lv));
 }

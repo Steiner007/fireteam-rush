@@ -1635,7 +1635,7 @@ R3D.frame = (S, V, CH, EN) => {
     }
     for (const d of S.defs || []) {
       if (d.t === 'mg') { const s = sp.mg[d.slot]; if (!s) continue; const k = 'hbm' + d.slot; live.add(k); const a = getActor(k, () => makeNest(hk)); a.o.root.position.set(wx(s.x), 0, wz(s.y)); a.o.root.rotation.y = yawOf(d.aim == null ? -Math.PI / 2 : d.aim); }
-      else if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; for (let x = s.x - s.w / 2 + 6; x < s.x + s.w / 2; x += 12) { put(P_WIRE, wx(x), .35, wz(s.y), 1, .7); put(P_WIRE, wx(x), .35, wz(s.y), 1, -.7); } }
+      else if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; if (s.h > s.w) { for (let y = s.y - s.h / 2 + 6; y < s.y + s.h / 2; y += 12) { put(P_WIRE, wx(s.x), .35, wz(y), 1, Math.PI / 2 + .7); put(P_WIRE, wx(s.x), .35, wz(y), 1, Math.PI / 2 - .7); } } else for (let x = s.x - s.w / 2 + 6; x < s.x + s.w / 2; x += 12) { put(P_WIRE, wx(x), .35, wz(s.y), 1, .7); put(P_WIRE, wx(x), .35, wz(s.y), 1, -.7); } }
       else if (d.t === 'mine' && d.hp > 0) { const s = sp.mine[d.slot]; if (!s) continue; put(P_MINE, wx(s.x), .05, wz(s.y), 1); }
     }
   }
