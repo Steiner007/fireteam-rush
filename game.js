@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 22 · Dec 20';
+const BUILD = 'Build 22.1 · Dec 20';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -2059,7 +2059,7 @@ function enterRoom() {
   startVehicle(me); S.rvT = {};
   if (me.dn) { me.dn = false; me.hp = Math.round(me.mhp * (.3 + (metaStats().revHp || 0))); toast('Back in the fight', 1.2); }
   driveStart(me);
-  me.prOut = false; me.prCk = false; me.prLit = 0; if (S.pr) { me.tankT = 0; me.veh = null; me.ride = false; }
+  me.prOut = false; me.prFail = false; me.prLit = 0; if (S.pr) { me.tankT = 0; me.veh = null; me.ride = false; }
   S.botPath = bfs(S.rm, [navCell(CXA, 30)]);
 }
 function setPhase(ph) {
@@ -3129,7 +3129,7 @@ function invEnemy(e, p, toP, dp, dt, slow) {
 }
 // paratroopers drop in around you partway through some rounds
 function paraTick() {
-  if (S.paraDone || !S.run || S.run.hold || S.rm.boss || S.rm.inv || S.rm.house || S.phase !== 'fight' || (S.fightT || 0) < 7) return;
+  if (S.paraDone || S.pr || !S.run || S.run.hold || S.rm.boss || S.rm.inv || S.rm.house || S.phase !== 'fight' || (S.fightT || 0) < 7) return;
   S.paraDone = true;
   const lvl = Math.min(22, (S.run.chap - 1) * 6 + Math.floor(stg()) + 1);
   if (lvl < 7 || S.run.room < 3 || R() > .3) return;
@@ -4823,7 +4823,8 @@ if (IS_GH) {
   } catch (e) { }
 }
 // ===== Build 22: Prison break. Round 6 of stage 3 in every mission (not the final bunker).
-// You're caught and lose your gear: no guns, no perks firing, one hit and you're back in your cell.
+// It's a bonus round: no guns, no perks firing, and one hit or a moment in a light means you're caught.
+// Caught soldiers sit out the rest of the break with no bonus; the round ends when everyone is out or caught.
 // Dodge machine gun lanes, sweeping spotlights and guard tower searchlights to the gate.
 // Make it out and you get a free upgrade. Every hazard runs off the round clock, so every phone sees
 // the same thing without sending anything, and each phone only checks its own soldier. =====
@@ -4852,9 +4853,8 @@ function prisonSetup() {
     for (const s of [-1, 1]) if (r() < .5) rm.obs.push({ x: Math.round(CXA + s * (60 + r() * (W / 2 - 110)) - 12), y: Math.round(y - 12), w: 24, h: 24, k: 2 });
   }
   buildNav(rm);
-  const mid = lanes[Math.floor(lanes.length / 2)];
-  S.pr = { lanes, done: false, t: 0, ckY: mid ? mid.y + 46 : null };
-  setTimeout(() => banner('Prison break!', 'No weapons. One hit and you\u2019re caught. Dodge your way to the gate'), 60);
+  S.pr = { lanes, done: false, t: 0 };
+  setTimeout(() => banner('Prison break! Bonus round', 'No weapons. Dodge your way to the gate for a free upgrade. One hit and you\u2019re caught'), 60);
 }
 const prT = () => (S.pr ? S.pr.t : 0);
 // machine gun bullets in a lane at time t: each burst fires from the wall and crosses the yard
@@ -4882,9 +4882,8 @@ function prisonMe(p, dt) {
   const P = S.pr; if (!P) return;
   P.t += dt;
   p.dashT = 0; p.fireCd = Math.max(p.fireCd, .2);
-  if (p.prOut) return;
+  if (p.prOut) { p.x = clamp(p.x, WALL + 20, W - WALL - 20); p.y = Math.min(p.y, DOOR_Y + 85); return; }
   if (p.y < DOOR_Y + 85) { p.prOut = true; sfx('stageclr'); toast(S.net ? 'You\u2019re out! Waiting on your squad' : 'You\u2019re out!', 1.8); return; }
-  if (P.ckY && p.y < P.ckY - 10 && !p.prCk) { p.prCk = true; toast('Halfway! You\u2019ll restart here if you\u2019re caught', 1.6); }
   if ((p.prSafe || 0) > S.time) return;
   const t = P.t; let caught = false, lit = false;
   for (const L of P.lanes) {
@@ -4898,11 +4897,12 @@ function prisonMe(p, dt) {
   if (caught) prisonCaught(p);
 }
 function prisonCaught(p) {
-  const P = S.pr; p.prLit = 0; p.prSafe = S.time + 1.2; p.prCaught = (p.prCaught || 0) + 1;
+  p.prLit = 0; p.prFail = true; p.prOut = true;
   S.shake = 8; sfx('hurt'); burst(p.x, p.y, '#ffe9a8', 14);
-  toast(p.prCk ? 'Caught! Back to the halfway point' : 'Caught! Back to your cell', 1.6);
+  toast(S.net ? 'Caught! No bonus this time. Wait at the gate for your squad' : 'Caught! No bonus this time', 2);
   statAdd('caught', 1);
-  p.x = SPAWN.x + rnd(-40, 40); p.y = p.prCk && P.ckY ? P.ckY + 20 : SPAWN.y; p.aim = -Math.PI / 2;
+  // caught soldiers are marched to the gate to wait, so the squad can see they're done
+  p.x = CXA + rnd(-50, 50); p.y = DOOR_Y + 70; p.aim = -Math.PI / 2;
 }
 // the host: the round ends when everyone still in the mission is through the gate
 function prisonTick(dt) {
@@ -4911,13 +4911,14 @@ function prisonTick(dt) {
   const me = S.me, meOut = !me || me.dn || me.prOut;
   let allOut = meOut;
   for (const m of S.mates.values()) if (m.inGame && !m.dn && m.x != null && m.y > DOOR_Y + 95) allOut = false;
-  if (allOut) { P.done = true; toast('Squad escaped!', 1.8); }
+  if (allOut) { P.done = true; if (!me || !me.prFail || S.net) toast(S.net ? 'Prison break over!' : 'You escaped!', 1.8); }
 }
 const prisonBlocks = () => !!(S.pr && !S.pr.done);
 // a free upgrade for getting out, on every phone, when the round is cleared
 function prisonReward() {
   const p = S.me; if (!p || !S.pr) return;
-  p.prOut = false; p.prCk = false; p.prCaught = 0;
+  const failed = p.prFail; p.prOut = false; p.prFail = false; p.prCaught = 0;
+  if (failed) return;
   let id = null; try { const o = offerPicks(p); id = o && o[0]; } catch (e) { id = null; }
   if (!id) return;
   applyPick(p, id);
