@@ -131,6 +131,7 @@ input.tin{font:700 22px 'Barlow Condensed',sans-serif;width:100%;padding:12px 14
 .ebO{display:block;width:100%;text-align:left;margin:0 0 8px;padding:10px 12px;border-radius:12px;background:#ffffff0d;border:2px solid #ffffff22}
 .ebO b{display:block;font-size:18px}.ebO small{display:block;font-size:14px;color:#ffffffcc;margin:2px 0 4px}.ebO em{font-style:normal;font-size:13px;color:#ffd65a}
 .ebO.t2{border-color:#ff9a3a66}.ebO.t3{border-color:#ff4a3a99;background:#ff4a3a14}
+.frcode{display:flex;align-items:center;gap:8px;margin:6px 0}.frcode span{color:#ffffffaa;font-size:15px}.frcode b{flex:1;font-size:24px;letter-spacing:3px}.frcode input{flex:1;min-width:0;font-size:18px;text-transform:uppercase;letter-spacing:2px}.frcode button{min-height:44px;padding:6px 16px}
 .it em.lkb{left:auto;right:4px;top:auto;bottom:26px;background:#000c;color:#fff;font-size:12px;padding:2px 4px;line-height:1;animation:none}
 .lkn{font-size:13px;margin:6px 0 0}
 .sheet{position:fixed;inset:0;z-index:40;background:#0000;pointer-events:none;transition:background .2s;display:flex;align-items:flex-end;justify-content:center}
@@ -448,7 +449,8 @@ body.ultOn #capB{top:calc(var(--st,0px) + 128px)}
   <div id="frList"></div>
   <h3 class="frh">On now</h3>
   <div id="frOn"></div>
-  <p class="muted" style="font-size:14px;margin-top:14px">Everyone with the game open can see your name and what you're doing here. Friends need to be added to the game in Share and signed in to Claude.</p>
+  <div id="frGh" style="display:none"><h3 class="frh">Friend codes</h3><div class="frcode"><span>Your code</span><b id="frCode"></b><button id="frCodeB">Share</button></div><div class="frcode"><input id="frCodeIn" class="tin" maxlength="8" placeholder="Friend's code" autocapitalize="characters" autocomplete="off"><button class="main" id="frAddB">Add</button></div></div>
+  <p class="muted" id="frNote" style="font-size:14px;margin-top:14px">Everyone with the game open can see your name and what you're doing here. Friends need to be added to the game in Share and signed in to Claude.</p>
 </section>
 
 <section id="armory" class="scr">

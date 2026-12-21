@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 33 · Dec 21';
+const BUILD = 'Build 34 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -1949,7 +1949,7 @@ function refreshMenu() {
   $('#buildLbl').textContent = BUILD;
   const sv = store.get('fr_save'); $('#bCont').style.display = sv && CLASSES[sv.cls] ? '' : 'none';
   if (sv && CLASSES[sv.cls]) $('#bCont').textContent = 'Continue: Mission ' + sv.chap + ', Stage ' + (sv.stage || 1) + ', Round ' + sv.room;
-  const p = prog(), beat = Math.min(NGEN, p.unl - 1); $('#best').textContent = (beat > 0 ? beat + ' of ' + NGEN + ' commanders beaten · ' : '') + 'Rank ' + META.lv + ' · ' + META.coins.toLocaleString() + ' coins' + (META.pts ? ' · ' + META.pts + ' skill point' + (META.pts > 1 ? 's' : '') + ' to spend' : '');
+  const p = prog(), beat = Math.min(NGEN, p.unl - 1); $('#best').textContent = (beat > 0 ? beat + ' of ' + NGEN + ' commanders beaten · ' : '') + 'Rank ' + META.lv + ' · ' + META.coins.toLocaleString() + ' coins' + ((META.at | 0) > 0 ? ' · ' + META.at + ' ascendancy token' + (META.at > 1 ? 's' : '') : '') + (META.pts ? ' · ' + META.pts + ' skill point' + (META.pts > 1 ? 's' : '') + ' to spend' : '');
   const nw = META.inv.filter(i => i.nw).length; $('#bArmory').textContent = 'Armory' + (nw ? ' (' + nw + ' new)' : ''); $('#bSkills').textContent = 'Skills' + (META.pts ? ' (' + META.pts + ')' : '');
 }
 $('#bSolo').onclick = () => { audioOn(); UI.clsMode = 'solo'; openClasses(); };
@@ -2230,7 +2230,7 @@ function showEnd(win) {
 $('#pauseB').onclick = () => {
   if (UI.ov) return;
   if (!S.net) S.paused = true;
-  openOv(`<h2>${S.net ? 'Menu' : 'Paused'}</h2>${S.net ? '<p class="muted">The squad keeps playing while this is open.</p>' : ''}<div class="row"><button class="main" id="bRes">Resume</button><button id="bPUps">Your upgrades</button><button id="bPStats">Stats</button><button id="bMute">${S.muted ? 'Sound on' : 'Sound off'}</button><button class="ghost" id="bQuit">${S.net ? 'Leave the squad' : 'Quit to menu'}</button></div>${S.net ? '' : '<p class="muted" style="font-size:15px">Your run is saved from the start of this room.</p>'}`);
+  openOv(`<h2>${S.net ? 'Menu' : 'Paused'}</h2>${S.net ? '<p class="muted">The squad keeps playing while this is open.</p>' : ''}${ebLine()}<div class="row"><button class="main" id="bRes">Resume</button><button id="bPUps">Your upgrades</button><button id="bPStats">Stats</button><button id="bMute">${S.muted ? 'Sound on' : 'Sound off'}</button><button class="ghost" id="bQuit">${S.net ? 'Leave the squad' : 'Quit to menu'}</button></div>${S.net ? '' : '<p class="muted" style="font-size:15px">Your run is saved from the start of this room.</p>'}`);
   $('#bRes').onclick = () => { closeOv(); S.paused = false; };
   $('#bPStats').onclick = () => { closeOv(); openStats(true); };
   $('#bPUps').onclick = () => { closeOv(); openRunUps(); };
@@ -2451,6 +2451,7 @@ function netPres() {
       base.eb = pack(eb);
       { const hb = holdPres(); if (hb) base.hb = hb; }
       if (S.run && S.run.ebs && S.run.ebs.length) base.xb = S.run.ebs;
+      if (S.ebWait) base.xw = 1;
       if (S.sv && survOn()) base.sv = [S.run.kills | 0, S.sv.target | 0];
       while (JSON.stringify(base).length > 3900 && eb.length) { eb = eb.slice(Math.ceil(eb.length * .15)); base.eb = pack(eb); }
       while (JSON.stringify(base).length > 3900 && base.en.length) base.en = base.en.slice(0, base.en.length - 8);
@@ -2646,6 +2647,7 @@ function guestReadHost(peer, pr) {
   if (!S.rm) return;
   if (pr.hb) holdReadHost(pr.hb);
   if (pr.xb) ebRead(pr.xb);
+  if (pr.xw && S.run && S.lastXw !== areaLvl()) { S.lastXw = areaLvl(); toast('Your squad leader is picking a buff for the enemy', 2.2); }
   if (Array.isArray(pr.sv)) { S.svK = pr.sv[0] | 0; S.svT = pr.sv[1] | 0; }
   S.roomCleared = !!cleared;
   if (typeof pk === 'number' && pk > S.pk) S.pk = pk;
@@ -4352,9 +4354,10 @@ const frName = () => cleanName(store.get('fr_name') || (function () { try { retu
 async function frInit() {
   const ns = await roomNS(); if (!ns || typeof ns.presence !== 'function' || typeof ns.onPeers !== 'function') return;
   FR.ns = ns;
+  if (typeof ns.friendCode === 'function') { FR.gh = true; FR.code = ns.friendCode(); FR.uid = 'g' + FR.code; }
   try { const u = window.claude && window.claude.use ? await window.claude.use('user') : null; if (u && typeof u.id === 'function') FR.uid = String(await u.id() || '') || null; } catch (e) { }
   if (!FR.uid) { FR.uid = store.get('fr_pid'); if (!FR.uid) { FR.uid = 'l' + Math.random().toString(36).slice(2, 12); store.set('fr_pid', FR.uid); } }
-  FR.on = true;
+  FR.on = true; frWatch();
   ns.onPeers(ch => { FR.peers = (ch.peers || []).filter(p => !p.sameTab && p.presence && p.presence.fr === 3); frChanged(); }, () => { });
   frPub(true);
   setInterval(() => frPub(false), 1500);
@@ -4441,8 +4444,22 @@ async function frInvite(e) {
   toast('Invite sent to ' + e.n + '. Your squad code is ' + NET.code, 2.2);
   frRender();
 }
-function frAdd(e) { const l = frList(); if (!l.some(f => f.id === e.id)) { l.unshift({ id: e.id, n: e.n, t: Date.now() }); frSave(l); toast(e.n + ' added to your friends', 1.4); } frChanged(); frRender(); }
-function frRemove(id) { frSave(frList().filter(f => f.id !== id)); frRender(); frChanged(); }
+// Home Screen version: link up with the friends on your list (Build 34)
+function frWatch() { if (FR.ns && typeof FR.ns.watch === 'function') FR.ns.watch(frList().map(f => f.id).filter(id => /^g[A-Z2-9]{6}$/.test(id)).map(id => id.slice(1))); }
+function frAddCode() {
+  const v = String($('#frCodeIn').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!/^[A-Z2-9]{6}$/.test(v)) { toast('A friend code is 6 letters and numbers', 1.8); return; }
+  if (v === FR.code) { toast('That\u2019s your own code', 1.6); return; }
+  const l = frList(); if (!l.some(f => f.id === 'g' + v)) { l.unshift({ id: 'g' + v, n: 'Friend ' + v, t: 0 }); frSave(l); }
+  $('#frCodeIn').value = ''; frWatch(); toast('Friend added. They show up here when they have the game open', 2.2); frRender();
+}
+async function frShareCode() {
+  const txt = 'Add me in Fireteam Rush: my friend code is ' + FR.code + '. ' + location.origin + location.pathname;
+  try { if (navigator.share) { await navigator.share({ text: txt }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(FR.code); toast('Friend code copied', 1.6); } catch (e) { toast('Your friend code is ' + FR.code, 2.4); }
+}
+function frAdd(e) { const l = frList(); if (!l.some(f => f.id === e.id)) { l.unshift({ id: e.id, n: e.n, t: Date.now() }); frSave(l); toast(e.n + ' added to your friends', 1.4); } frWatch(); frChanged(); frRender(); }
+function frRemove(id) { frSave(frList().filter(f => f.id !== id)); frWatch(); frRender(); frChanged(); }
 const frAgo = t => { const m = Math.round((Date.now() - (t || 0)) / 60000); return !t ? 'Not seen yet' : m < 2 ? 'Seen just now' : m < 60 ? 'Seen ' + m + ' min ago' : m < 1440 ? 'Seen ' + Math.round(m / 60) + ' h ago' : 'Seen ' + Math.round(m / 1440) + ' d ago'; };
 function frRow(e, friend, online) {
   const d = document.createElement('div'); d.className = 'frrow' + (online ? '' : ' off');
@@ -4469,10 +4486,12 @@ function frRender() {
   const fOn = ppl.filter(e => fl.some(f => f.id === e.id)), others = ppl.filter(e => !fl.some(f => f.id === e.id));
   for (const e of fOn) fe.appendChild(frRow(e, true, true));
   for (const f of fl) if (!ppl.some(e => e.id === f.id)) fe.appendChild(frRow({ id: f.id, n: cleanName(f.n) || 'Player', t: f.t }, true, false));
-  if (!fl.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No friends yet. Tap Add next to someone who\'s on now.'; fe.appendChild(p); }
+  if (!fl.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = FR.gh ? 'No friends yet. Add a friend\u2019s code below, or send them yours.' : 'No friends yet. Tap Add next to someone who\'s on now.'; fe.appendChild(p); }
   for (const e of others) ol.appendChild(frRow(e, false, true));
-  if (!others.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = FR.on ? 'Nobody else has the game open right now.' : 'Open the game on claude.ai, signed in, to see who\'s on.'; ol.appendChild(p); }
+  if (!others.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = FR.gh ? 'Players who added your code show up here when they\u2019re on.' : FR.on ? 'Nobody else has the game open right now.' : 'Open the game on claude.ai, signed in, to see who\'s on.'; ol.appendChild(p); }
   $('#frMe').textContent = frName() + ' · ' + (NET.nr && NET.code && NET.state !== 'idle' ? 'Squad ' + NET.code : 'Not in a squad');
+  const g = $('#frGh'); if (g) { g.style.display = FR.gh ? '' : 'none'; if (FR.gh) $('#frCode').textContent = FR.code; }
+  const nt = $('#frNote'); if (nt && FR.gh) nt.textContent = 'Friends see your name and what you\u2019re doing while you both have the game open.';
 }
 function openFriends() { audioOn(); go('friends'); frRender(); }
 // a text to send a friend outside the game
@@ -4487,6 +4506,9 @@ $('#bFriends').onclick = () => openFriends();
 $('#frBack').onclick = () => { if (NET.nr && NET.state !== 'idle' && NET.state !== 'find') { go('online'); showLobby(); netPub(true); } else go('menu'); };
 $('#onInvF').onclick = () => openFriends();
 $('#onShare').onclick = () => frShareInvite();
+$('#frAddB').onclick = () => frAddCode();
+$('#frCodeIn').onkeydown = e => { if (e.key === 'Enter') frAddCode(); };
+$('#frCodeB').onclick = () => frShareCode();
 setInterval(frMenuTick, 1000);
 frInit();
 // ===== Build 17: customize each soldier type: skin, face, hair, a helmet decal and a scarf.
@@ -5949,4 +5971,12 @@ function ebRead(x) {
   if (!S.run || !Array.isArray(x)) return;
   const list = x.filter(k => EBUFF[k]); const old = (S.run.ebs || []).length;
   S.run.ebs = list; if (list.length > old) toast('Enemy buff: ' + EBUFF[list[list.length - 1]].n, 2);
+}
+// pause menu: where you are and what the enemy has picked up (Build 34)
+function ebLine() {
+  if (!S.run || (S.run.war && survOn())) return '';
+  const L = S.run.ebs || [], nxt = 5 - (areaLvl() % 5 || 5) + (areaLvl() % 5 ? 0 : 5);
+  return `<p class="muted" style="margin:0 0 8px;font-size:15px">Area level ${areaLvl()} \u00b7 enemy health +${Math.round((areaHpK() - 1) * 100)}%` +
+    (L.length ? `<br>Enemy buffs: ${L.map(k => EBUFF[k] ? EBUFF[k].n : k).join(', ')} \u00b7 rewards +${Math.round((ebPay() - 1) * 100)}%` : '') +
+    (S.run.war ? '' : `<br>Next enemy buff pick in ${nxt} level${nxt === 1 ? '' : 's'}`) + '</p>';
 }
