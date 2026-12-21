@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 31 · Dec 21';
+const BUILD = 'Build 32 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -390,19 +390,19 @@ const vetK = k => S.run && S.run.vet ? VET[k] : 1;
 // each chapter starts tougher than the last, and gets harder stage by stage
 // Hold the Line keeps getting harder: enemies gain health and hit harder every 10 waves
 const holdK = (h, d) => { if (!S.run.hold) return 1; const k = (S.run.stage || 1) - 1; return h ? 1 + .3 * k + .02 * k * k : 1 + .15 * k; };
-function hpScale() { const n = S.run.n || 1; return holdK(1) * 1.08 * (1 + (S.run.chap - 1) * .36 + stg() * .07 + (S.run.room - 1) * .03) * (1 + .55 * (n - 1)) * vetK('hp'); }
-function dmgScale() { const n = S.run.n || 1; return holdK(0) * 1.15 * (1 + .12 * (n - 1)) * (1 + (S.run.chap - 1) * .3 + stg() * .04 + (S.run.room - 1) * .01) * vetK('dmg'); }
+function hpScale() { const n = S.run.n || 1; return holdK(1) * 1.08 * (1 + (S.run.chap - 1) * .36 + stg() * .07 + (S.run.room - 1) * .03) * (1 + .55 * (n - 1)) * vetK('hp') * areaHpK() * (1 + .2 * ebN('tough')); }
+function dmgScale() { const n = S.run.n || 1; return holdK(0) * 1.15 * (1 + .12 * (n - 1)) * (1 + (S.run.chap - 1) * .3 + stg() * .04 + (S.run.room - 1) * .01) * vetK('dmg') * (1 + .25 * ebN('mean') + .2 * ebN('fury')); }
 const MZ = {};
 const mstat = p => p === S.me ? metaStats() : MZ;
 
 // ---------- players ----------
 function newPlayer(cls) {
   const c = CLASSES[cls], m = metaStats(), sq = S.net ? (m.sqHp || 0) : 0;
-  const hp = Math.round(c.hp + (m.hp || 0) + sq);
+  const hp = Math.round((c.hp + (m.hp || 0) + sq) * ascHpK(cls));
   return { tankT: 0, cls, wp: myWeapon(), x: SPAWN.x, y: SPAWN.y, r: 11, hp, mhp: hp, picks: [], up: {}, aim: -Math.PI / 2, fireCd: .3, moving: false, iframe: 0, dn: false, shieldCd: 0, droneCd: 1, fragCd: 2, orbA: 0, shots: 0, walk: 0, orbHit: {}, healAcc: 0, pets: [], furyN: 0, lungeCd: 2, mortCd: 3, airCd: 6, thornHit: {} };
 }
 const wpOf = p => { const w = WEAPONS[p.wp] || WEAPONS[CLASSES[p.cls] ? CLASSES[p.cls].sig : 'garand'] || WEAPONS.garand; return p.ride && w.melee ? WEAPONS.carbine : w; };
-function pst(p) { return holdPst(p, pstExtra(p, pst0(p))); }
+function pst(p) { return ascPst(p, holdPst(p, pstExtra(p, pst0(p)))); }
 function pst0(p) {
   const c = CLASSES[p.cls], u = p.up, w = wpOf(p), m = mstat(p), sq = S.net ? (m.sqAtk || 0) : 0;
   return {
@@ -878,7 +878,7 @@ function armorOf(e) { const t = e.t; if (t === 'truck' || t === 'panzer' || t ==
 function hitEnemy(e, d, src) {
   const dt0 = dmgType(src), ac = armorOf(e), raw = d;
   if (dt0 === 'boom') e.boomT = S.time;
-  d *= DMG_VS[dt0][ac] * bossArmor(e);
+  d *= DMG_VS[dt0][ac] * bossArmor(e) * Math.pow(.85, ebN('vests'));
   if (S.me && S.me.cls === 'engineer' && (ac === 'armor' || ac === 'fort') && !(src && src.pet)) d *= 1.25;
   // close-quarters fighters slap a charge on armor every 3rd hit
   if (dt0 === 'melee' && ac !== 'inf' && ac !== 'air') { e.sat = (e.sat || 0) + 1; if (e.sat % 3 === 0) { d += raw * 2.4 * (1 + (metaStats().boom || 0)); boom(e.x, e.y, 22, true); addNum(e.x, e.y - e.r - 16, 'Charge!', '#ffb12b', true); } }
@@ -933,6 +933,7 @@ function killEnemy(e, mine) {
   if (mine && S.me && S.me.up.leech && !S.me.dn) S.me.hp = Math.min(S.me.mhp, S.me.hp + 3 * S.me.up.leech);
   if (S.me && S.me.up.chain && e.boomT && S.time - e.boomT < .05 && S.net !== 'guest' && !e.chainD) chainBlast(e);
   if (mine && S.me && S.me.cls === 'cook' && !S.me.dn) S.me.hp = Math.min(S.me.mhp, S.me.hp + 2);
+  if (mine) ascRoll(e);
   if (mine) { streakKill(); maybeDrop(e.x, e.y); creditKill(e); if (S.me) S.me.momN = (S.me.momN || 0) + 1; statKill(e); if (S.sst) S.sst.k++; if (S.rst) S.rst.k++; if (S.me && !S.me.dn && wpOf(S.me).melee) { S.me.hp = Math.min(S.me.mhp, S.me.hp + S.me.mhp * (.012 + .012 * (S.me.up.vamp || 0))); } }
 }
 
@@ -955,7 +956,7 @@ function spawnEnemy(type, x, y, now) {
   // some foot soldiers try to come at you from the side
   if (type === 'grunt' || type === 'rusher' || type === 'shield' || type === 'pyro' || type === 'sapper') e.fl = R() < .45 ? (R() < .5 ? -1 : 1) : 0;
   // elites: bigger, tougher, quicker to fire, worth 3x coins and XP
-  if (!d.boss && type !== 'turret' && type !== 'drone' && S.run.chap >= 2 && R() < (S.run.vet ? .09 : .06)) { e.elite = 1; e.hp *= 2.2; e.mhp *= 2.2; e.shp *= 1.6; e.r = Math.round(e.r * 1.15); if (!now) sfx('elite'); }
+  if (!d.boss && type !== 'turret' && type !== 'drone' && S.run.chap >= 2 && R() < (S.run.vet ? .09 : .06) * (1 + 2 * ebN('elite'))) { e.elite = 1; e.hp *= 2.2; e.mhp *= 2.2; e.shp *= 1.6; e.r = Math.round(e.r * 1.15); if (!now) sfx('elite'); }
   if (d.boss) brainStart(e);
   S.en.push(e); return e;
 }
@@ -993,7 +994,7 @@ function planRoom() {
   if (S.cap) invPlan();
   // more enemies as you go: the room number inside the chapter matters most
   // rounds are short: a few enemies early in a stage, more toward its boss
-  let budget = 1.35 * (2.5 + S.run.room * .6 + stg() * .35 + (S.run.chap - 1) * 1.2) * (1 + .5 * (n - 1)) * vetK('budget') * (vehRound() ? 1.6 : 1);
+  let budget = 1.35 * (2.5 + S.run.room * .6 + stg() * .35 + (S.run.chap - 1) * 1.2) * (1 + .5 * (n - 1)) * vetK('budget') * (vehRound() ? 1.6 : 1) * (1 + .25 * ebN('swarm'));
   const lvl = Math.min(22, (S.run.chap - 1) * 6 + Math.floor(stg()) + 1 + Math.floor(S.run.room / 3));
   const pool = ['grunt', 'rusher', 'mule', 'cav', 'nadier', 'bayo', 'raider', 'drone', 'gunner', 'mortar', 'turret', 'heavy', 'officer', 'shield', 'sniper', 'pyro', 'medicE', 'sapper', 'rkt', 'moto', 'smgE', 'dogh', 'engr', 'acar', 'flak', 'htrack', 'mtn', 'radio', 'ghost', 'kubel', 'nebel', 'tankette'].filter(t => EN[t].from <= lvl);
   if (CHAPS[S.run.chap - 1].kind === 'snow' || CHAPS[S.run.chap - 1].kind === 'field') pool.push('rusher');
@@ -1011,6 +1012,7 @@ function planRoom() {
   if (split < list.length) S.wave2 = list.slice(split);
 }
 function updateSpawns(dt) {
+  if (S.ebWait) return; // Build 32: waiting on the enemy buff pick
   for (const q of S.spawnQ) q.t -= dt;
   const ready = S.spawnQ.filter(q => q.t <= 0);
   if (ready.length) { S.spawnQ = S.spawnQ.filter(q => q.t > 0); ready.forEach(q => { const e = spawnEnemy(q.type, q.x, q.y); if (!e) return; if (q.hold) e.hold = q.hold; if (q.guard) e.guard = q.guard; if (q.drop) e.spawnT = 1.4; if (q.nofl) e.fl = 0; if (q.mk) { e.hp *= q.mk; e.mhp *= q.mk; } if (q.elite && !e.elite) { e.elite = 1; e.hp *= 2.2; e.mhp *= 2.2; e.r = Math.round(e.r * 1.15); } }); }
@@ -1065,7 +1067,7 @@ function nearestPlayer(e) {
 // enemies that back away stay out of the corners
 const roomy = e => e.x > WALL + 50 && e.x < W - WALL - 50 && e.y > DOOR_Y + 50 && e.y < H - WALL - 50;
 function updateEnemies(dt) {
-  const ds = dmgScale();
+  const ds = dmgScale(), ebSpd = 1 + .15 * ebN('fast') + .2 * ebN('fury'), ebHeal = ebN('heal'), ebTrig = 1 + .2 * ebN('trig');
   S.fightT = (S.fightT || 0) + dt;
   // after a while the last few stop hanging back and come to you, so a room never stalls
   const late = S.fightT > 35 && !S.wave2 && !S.spawnQ.length && S.en.filter(e => !EN[e.t].boss).length <= 3;
@@ -1073,7 +1075,8 @@ function updateEnemies(dt) {
     e.flash = Math.max(0, e.flash - dt);
     if (e.spawnT > 0) { e.spawnT = Math.max(0, e.spawnT - dt); continue; }
     if (e.burnT > 0) { e.burnT -= dt; e.hp -= (e.burnDps || 4) * dt; if (e.hp <= 0 && !e.dead) killEnemy(e, false); }
-    const slow = e.slowT > 0 ? .55 : 1; e.slowT = Math.max(0, e.slowT - dt);
+    const slow = (e.slowT > 0 ? .55 : 1) * ebSpd; e.slowT = Math.max(0, e.slowT - dt);
+    if (ebHeal && e.hp < e.mhp && !EN[e.t].boss) e.hp = Math.min(e.mhp, e.hp + e.mhp * .02 * ebHeal * dt);
     const d = EN[e.t], p = nearestPlayer(e), toP = Math.atan2(p.y - e.y, p.x - e.x), dp = Math.sqrt(dist2(p.x, p.y, e.x, e.y));
     const sight = los(S.rm, e.x, e.y, p.x, p.y);
     if (e.guard && S.pr && !S.pr.done && prisonGuard(e, d, dt)) continue;
@@ -1081,7 +1084,7 @@ function updateEnemies(dt) {
     if (e.hold) { if (e.hold === 9 ? ((sight && dp < 235) || e.hp < e.mhp || S.fightT > 80) : (dp < 260 || e.hp < e.mhp || (S.cap && S.cap.i >= e.hold - 1 && dp < 420))) e.hold = 0; else { if (sight && dp < 420) e.ang = toP; continue; } }
     // Build 29: in Hold the Line nobody parks out at the edge; every foot soldier walks in to about 200 from you before using their own moves
     if (S.run && S.run.hold && !d.boss && !d.fly && d.spd > 0 && e.t !== 'mule' && !e.st) { if (e.dug) { e.dug = 0; e.hid = 0; } if (dp > 200) { e.ang = steer(e, p.x, p.y, Math.max(d.spd, 42) * slow, dt); e.cd -= dt; continue; } }
-    e.cd -= dt * slow * (e.elite ? 1.35 : 1); e.stT -= dt;
+    e.cd -= dt * slow * ebTrig * (e.elite ? 1.35 : 1); e.stT -= dt;
     // a straggler wedged behind cover hops over it and comes straight at you
     if (e.ghostT > 0) { e.ghostT -= dt; e.x += Math.cos(toP) * Math.max(d.spd, 45) * dt; e.y += Math.sin(toP) * Math.max(d.spd, 45) * dt; }
     switch (e.t) {
@@ -1999,6 +2002,7 @@ function showClsInfo(lockedId) {
   const lockLine = lockedId ? `<p class="lockl">🔒 Locked. Beat the boss at the end of ${lockWhere(id)} to unlock. Tap ${CLASSES[UI.cls].name} or another soldier you have to go back.</p>` : '';
   $('#cinfo').innerHTML = `<canvas id="cheroCv"></canvas><div><h3>${c.name}</h3><span class="role">${c.role || 'Assault'}</span><p class="perk">${c.perk}</p><p class="desc">${c.desc}</p></div><div class="stats4">` + c.st.map((v, i) => `<div class="stat"><span>${lab[i]}</span><i><u style="width:${v * 20}%"></u></i></div>`).join('') + `</div><p class="gun">Gun: ${WEAPONS[myWeapon()].name} · change it in the Armory</p>` + lockLine;
   portrait($('#cheroCv'), id);
+  $('#cinfo').insertAdjacentHTML('beforeend', ascHtml(id)); ascBind(id);
   $('#bDeploy').disabled = !!lockedId;
   // Build 28: a locked soldier's details stay up until you tap another soldier (they used to snap back after 2.6 seconds)
 }
@@ -2039,6 +2043,7 @@ function startRun(o) {
     S.pk = S.myPk = S.me.picks.length;
   }
   if (o.ck) { o.ck.picks.forEach(id => applyPick(S.me, id, true)); S.pk = S.myPk = S.me.picks.length; S.me.hp = S.me.mhp; }
+  if (!o.save && !o.ck && !o.war) ascStartUps(S.me);
   go('game'); resize();
   if (S.net === 'guest') return; // guests wait for the host's first snapshot
   advanceRoom(true);
@@ -2445,6 +2450,7 @@ function netPres() {
       const pack = l => l.flatMap(b => [b.id, r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.k]);
       base.eb = pack(eb);
       { const hb = holdPres(); if (hb) base.hb = hb; }
+      if (S.run && S.run.ebs && S.run.ebs.length) base.xb = S.run.ebs;
       if (S.sv && survOn()) base.sv = [S.run.kills | 0, S.sv.target | 0];
       while (JSON.stringify(base).length > 3900 && eb.length) { eb = eb.slice(Math.ceil(eb.length * .15)); base.eb = pack(eb); }
       while (JSON.stringify(base).length > 3900 && base.en.length) base.en = base.en.slice(0, base.en.length - 8);
@@ -2639,6 +2645,7 @@ function guestReadHost(peer, pr) {
   }
   if (!S.rm) return;
   if (pr.hb) holdReadHost(pr.hb);
+  if (pr.xb) ebRead(pr.xb);
   if (Array.isArray(pr.sv)) { S.svK = pr.sv[0] | 0; S.svT = pr.sv[1] | 0; }
   S.roomCleared = !!cleared;
   if (typeof pk === 'number' && pk > S.pk) S.pk = pk;
@@ -3404,10 +3411,10 @@ function escBot(p) {
 function modeSetup() {
   S.sab = null; S.escW = null;
   if (houseRound()) { S.rm = genHouseRoom(S.run.seed + (S.run.stage || 1) * 7919, S.run.chap); if (S.rm.house) setTimeout(() => toast('House to house! Clear every room. Stay sharp in the dark', 2.6), 60); }
-  escSetup(); driveSetup(); prisonSetup(); survSetup();
+  escSetup(); driveSetup(); prisonSetup(); survSetup(); ebMaybe();
 }
-function modeTick(dt) { sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); survTick(dt); }
-const modeBlocksClear = () => !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks() || survOn();
+function modeTick(dt) { ebTick(); sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); survTick(dt); }
+const modeBlocksClear = () => !!S.ebWait || !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks() || survOn();
 
 // ---------- quick-time cutscenes ----------
 const QTE_KINDS = {
@@ -3586,10 +3593,10 @@ const branchMax = b => (SKILLS.find(x => x.id === b) || { list: [] }).list.lengt
 function enemyDied(e) {
   if (!S.run) return;
   const boss = EN[e.t].boss, m = metaStats();
-  S.run.xp = (S.run.xp || 0) + (boss ? 30 : (2 + (EN[e.t].cost || 1)) * (e.elite ? 3 : 1)) * (S.me && S.me.up.fieldpro ? 1 + .25 * S.me.up.fieldpro : 1);
+  S.run.xp = (S.run.xp || 0) + (boss ? 30 : (2 + (EN[e.t].cost || 1)) * (e.elite ? 3 : 1)) * (S.me && S.me.up.fieldpro ? 1 + .25 * S.me.up.fieldpro : 1) * ebPay();
   if (e.t === 'mule' && S.me && !S.me.dn) { S.me.hp = Math.min(S.me.mhp, S.me.hp + S.me.mhp * .15); addNum(e.x, e.y - 20, 'Supplies!', '#ffd65a', true); }
   const n = e.t === 'mule' ? 14 : boss ? 14 : ((EN[e.t].cost || 1) + (R() < .5 ? 1 : 0)) * (e.elite ? 3 : 1);
-  const v = Math.max(1, Math.round((boss ? 3 : 1) * (1 + (S.run.chap - 1) * .25) * (1 + (m.coin || 0)) * (S.me && S.me.cls === 'lucky' ? 1.5 : 1) * (S.me && S.me.up.coinmag ? 1 + .4 * S.me.up.coinmag : 1)));
+  const v = Math.max(1, Math.round((boss ? 3 : 1) * (1 + (S.run.chap - 1) * .25) * (1 + (m.coin || 0)) * (S.me && S.me.cls === 'lucky' ? 1.5 : 1) * (S.me && S.me.up.coinmag ? 1 + .4 * S.me.up.coinmag : 1) * ebPay() * (S.me ? 1 + (ascSum(S.me.cls).coin || 0) : 1)));
   S.coins = S.coins || [];
   for (let i = 0; i < n && S.coins.length < 120; i++) { const a = R() * TAU, s = rnd(30, 110); S.coins.push({ x: e.x, y: e.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, v, t: 0 }); }
   if (boss) S.run.loot = (S.run.loot || 0) + 1;
@@ -5816,3 +5823,130 @@ function pboxOpen() {
   if (S.bot) setTimeout(() => { const b = document.querySelector('.pk'); if (b) b.click(); }, 60);
 }
 function pboxDraw2D(g) { const B = S.pbox; if (!B) return; const k = 1 + Math.sin(S.time * 5) * .08; g.save(); g.translate(B.x, B.y); g.scale(k, k); g.fillStyle = '#8a6a3a'; g.fillRect(-12, -12, 24, 24); g.fillStyle = '#ffd65a'; g.fillRect(-12, -3, 24, 6); g.fillRect(-3, -12, 6, 24); g.restore(); }
+// ===== Build 32 =====
+// 1. Ascendancy tokens: a rare drop (0.5% of your kills). Spend them on 3 ascendancy tiers per soldier
+//    (50, 100 and 200 tokens). Each tier is a strong bonus of its own for that soldier: stats plus upgrades you start every run with.
+// 2. Area level: every room (or Hold the Line wave) is one area level. Enemy health goes up 1% per level.
+// 3. Every 5 area levels you pick 1 of 3 buffs for the enemy. Harder buffs pay more coins and XP for the rest of the run.
+// 4. Once a zone is cleared you walk 3 times faster to the exit.
+const ASC_COST = [50, 100, 200], ASC_DROP = .005;
+// per soldier: [name, what it does, stat bonus, starting upgrades]
+// stats: dmg rate crit critD melee spd dodge armor regen boom pet boss hp pierce (fractions; regen is health per second)
+const ASC = {
+  rifle: [['Marksman\u2019s eye', '+15% crit chance. Start with Steady aim', { crit: .15 }, ['crit']], ['Volley fire', '+20% fire rate. Start with Extra barrel', { rate: .2 }, ['front']], ['Hero of the line', '+25% damage, +30% crit damage. Start with Deadeye', { dmg: .25, critD: .3 }, ['deadeye']]],
+  breach: [['Shock trooper', '+20% health. Start with Buckshot', { hp: .2 }, ['buck']], ['Door kicker', '+12% armor. Start with Point blank', { armor: .12 }, ['pointb']], ['Unstoppable', '+30% damage, heal 2 a second. Start with Juggernaut', { dmg: .3, regen: 2 }, ['jugg']]],
+  rocket: [['Bigger payload', 'Explosions hit 25% harder. Start with HE rounds', { boom: .25 }, ['boom']], ['Cluster munitions', '+15% fire rate. Start with Cluster bombs', { rate: .15 }, ['cluster']], ['Shock and awe', 'Explosions hit 40% harder. Start with Carpet bombing and Chain reaction', { boom: .4 }, ['carpet', 'chain']]],
+  flame: [['Hotter mix', '+25% damage. Start with Incendiary', { dmg: .25 }, ['fire']], ['Fire wall', '+20% health. Start with Napalm', { hp: .2 }, ['napalm']], ['Inferno', '+20% fire rate, +20% health. Start with Inferno', { rate: .2, hp: .2 }, ['inferno']]],
+  sniper: [['Deep breath', '+40% crit damage. Start with Scope', { critD: .4 }, ['scope']], ['Overpenetration', 'Shots go through 1 more enemy. Start with AP rounds', { pierce: 1 }, ['pierce']], ['One shot', '+35% damage, +15% crit chance. Start with Deadeye', { dmg: .35, crit: .15 }, ['deadeye']]],
+  medic: [['Field surgeon', 'Heal 1.5 health a second. Start with Canteen', { regen: 1.5 }, ['regen']], ['Combat medic', '+20% health. Start with Medkit', { hp: .2 }, ['medkit']], ['Angel of the front', '+20% damage, heal 2 a second. Start with Second wind', { dmg: .2, regen: 2 }, ['second']]],
+  ranger: [['Sharpened', '+20% melee damage. Start with Whetstone', { melee: .2 }, ['blade']], ['Shadow', '+15% dodge, +10% speed. Start with Cleave', { dodge: .15, spd: .1 }, ['cleave']], ['Commando', '+35% melee damage. Start with Whirlwind and Bloodthirst', { melee: .35 }, ['whirl', 'vamp']]],
+  handler: [['Good boy', 'Your dog hits 30% harder. Start with an extra K9', { pet: .3 }, ['dog']], ['Pack leader', 'Your dogs hit 20% harder. Start with Wolf pack', { pet: .2 }, ['pack']], ['Alpha', 'Dogs hit 50% harder, +20% damage. Start with a Squadmate', { pet: .5, dmg: .2 }, ['buddy']]],
+  guard: [['Shield wall', '+10% armor. Start with Barbed wire', { armor: .1 }, ['thorns']], ['Fortified', '+30% health. Start with Fortress', { hp: .3 }, ['fortress']], ['Bastion', '+12% armor, heal 2 a second, +25% damage. Start with Dig in', { armor: .12, regen: 2, dmg: .25 }, ['digin']]],
+  scout: [['Light feet', '+15% speed. Start with Combat roll', { spd: .15 }, ['dodge']], ['Run and gun', '+15% fire rate. Start with Run and gun', { rate: .15 }, ['rungun']], ['Ghost', '+15% dodge, +25% damage. Start with Momentum', { dodge: .15, dmg: .25 }, ['momentum']]],
+  mg: [['Ammo belt', '+10% fire rate. Start with Ammo belt', { rate: .1 }, ['belt']], ['Suppressive fire', '+15% damage. Start with Lead storm', { dmg: .15 }, ['storm']], ['Bullet hose', '+25% fire rate, +20% damage, no slowdown. Start with Extra barrel', { rate: .25, dmg: .2, spd: .11 }, ['front']]],
+  radioman: [['Fire mission', 'Explosions hit 15% harder. Start with a Mortar team', { boom: .15 }, ['mortar']], ['Air support', '+15% damage. Start with Air strike', { dmg: .15 }, ['air']], ['Danger close', 'Explosions hit 30% harder, +15% damage. Start with Carpet bombing', { boom: .3, dmg: .15 }, ['carpet']]],
+  engineer: [['Sapper', '+30% damage to bosses. Start with Demolitions', { boss: .3 }, ['demo']], ['Motor pool', '+20% health. Start with Motor pool', { hp: .2 }, ['motor']], ['Tank buster', '+50% damage to bosses, +20% damage. Start with a Tank call-in', { boss: .5, dmg: .2 }, ['tank']]],
+  para: [['Quick drop', '+10% speed. Start with 1 extra random upgrade', { spd: .1 }, ['*']], ['Behind the lines', '+20% damage. Start with Field promotion', { dmg: .2 }, ['fieldpro']], ['Airborne', '+15% fire rate. Start with 2 extra random upgrades', { rate: .15 }, ['*', '*']]],
+  cook: [['Seconds', '+20% health. Start with Canteen', { hp: .2 }, ['regen']], ['Heavy pan', '+25% melee damage. Start with Brawler', { melee: .25 }, ['brawl']], ['Mess hall hero', '+40% health, heal 2 a second. Start with Ground slam', { hp: .4, regen: 2 }, ['quake']]],
+  bugler: [['Rally call', '+10% damage. Start with Battle fury', { dmg: .1 }, ['fury']], ['Reveille', '+15% fire rate, +10% speed', { rate: .15, spd: .1 }, []], ['Charge!', '+25% damage. Start with Veteran and Momentum', { dmg: .25 }, ['vet', 'momentum']]],
+  grandpa: [['Old reliable', '+40% crit damage. Start with Long shot', { critD: .4 }, ['longshot']], ['Seen it all', '+15% dodge. Start with Reflexes', { dodge: .15 }, ['reflex']], ['Last war hero', '+30% damage, +15% crit chance. Start with Giant slayer', { dmg: .3, crit: .15 }, ['giant']]],
+  lucky: [['Four-leaf clover', '+10% crit chance. Start with Lucky charm', { crit: .1 }, ['lucky']], ['Jackpot', '+30% coins. Start with Loot bag', { coin: .3 }, ['coinmag']], ['Born lucky', '+15% dodge, +25% damage. Start with Lucky charm', { dodge: .15, dmg: .25 }, ['lucky']]]
+};
+const ascTier = cls => clamp((META.asc && META.asc[cls]) | 0, 0, 3);
+const ascTok = () => META.at | 0;
+function ascSum(cls) { const s = {}; const n = ascTier(cls); for (let i = 0; i < n; i++) { const T = (ASC[cls] || [])[i]; if (T) for (const k in T[2]) s[k] = (s[k] || 0) + T[2][k]; } return s; }
+// my soldier's stats with ascendancy, the faster walk after a clear
+function ascPst(p, s) {
+  if (p === S.me && S.run && !(S.run.war && survOn())) {
+    const a = ascSum(p.cls);
+    if (a.dmg) s.dmg *= 1 + a.dmg; if (a.rate) s.rate *= 1 + a.rate; if (a.crit) s.crit += a.crit; if (a.critD) s.critD += a.critD;
+    if (a.melee) s.melee *= 1 + a.melee; if (a.spd) s.spd *= 1 + a.spd; if (a.dodge) s.dodge = Math.min(.7, (s.dodge || 0) + a.dodge);
+    if (a.armor) s.armor = Math.min(.6, s.armor + a.armor); if (a.regen) s.regen += a.regen; if (a.boom) s.boom *= 1 + a.boom;
+    if (a.pet) s.pet *= 1 + a.pet; if (a.boss) s.bossDmg *= 1 + a.boss; if (a.pierce) s.pierce += a.pierce;
+  }
+  if (S.phase === 'door' && S.run && !S.run.hold && !survOn() && !(p.tankT > 0)) s.spd *= 3;
+  return s;
+}
+const ascHpK = cls => 1 + (ascSum(cls).hp || 0);
+// a fresh run: the starting upgrades from each tier
+function ascStartUps(p) {
+  const n = ascTier(p.cls); let got = 0;
+  for (let i = 0; i < n; i++) for (const id of ((ASC[p.cls] || [])[i] || [])[3] || []) {
+    let u = id;
+    if (u === '*') { try { const o = offerPicks(p); u = o && o[0]; } catch (e) { u = null; } }
+    if (u && UP[u]) { applyPick(p, u, true); got++; }
+  }
+  if (got) setTimeout(() => toast('Ascendancy: ' + got + ' starting upgrade' + (got > 1 ? 's' : ''), 1.8), 900);
+}
+// the drop: 0.5% of the enemies you take down
+function ascRoll(e) {
+  if (!S.run || Math.random() >= ASC_DROP) return;
+  META.at = ascTok() + 1; saveMeta(); S.run.atGot = (S.run.atGot | 0) + 1;
+  addNum(e.x, e.y - 30, 'Ascendancy token!', '#c79bff', true); sfx('stageclr'); toast('Ascendancy token! You have ' + META.at, 2);
+}
+function ascHtml(id) {
+  const L = ASC[id]; if (!L) return '';
+  const n = ascTier(id), next = n < 3 ? ASC_COST[n] : 0, can = n < 3 && ascTok() >= next && isUnlocked(id);
+  return `<div class="ascB"><div class="ascH"><b>Ascendancy</b><span>💠 ${ascTok()} token${ascTok() === 1 ? '' : 's'}</span></div>` +
+    L.map((T, i) => `<div class="ascT${i < n ? ' on' : ''}"><i>${i < n ? '✓' : 'Tier ' + (i + 1)}</i><div><b>${T[0]}</b><small>${T[1]}</small></div><em>${i < n ? 'Active' : '💠 ' + ASC_COST[i]}</em></div>`).join('') +
+    (n < 3 ? `<button id="bAsc" ${can ? '' : 'disabled'}>Ascend to tier ${n + 1} · 💠 ${next}</button><p class="muted ascN">Tokens drop from 1 in 200 enemies you take down.</p>` : '<p class="muted ascN">Fully ascended.</p>') + '</div>';
+}
+function ascBind(id) {
+  const b = document.getElementById('bAsc'); if (!b) return;
+  b.onclick = () => {
+    const n = ascTier(id), c = ASC_COST[n]; if (n >= 3 || ascTok() < c || !isUnlocked(id)) return;
+    META.at = ascTok() - c; META.asc = META.asc || {}; META.asc[id] = n + 1; saveMeta(); sfx('stageclr');
+    toast(CLASSES[id].name + ' ascended: ' + ASC[id][n][0] + '!', 2.4); showClsInfo();
+  };
+}
+
+// ----- area level and enemy buffs -----
+const areaLvl = () => !S.run ? 1 : S.run.hold ? holdWave() : ((S.run.stage || 1) - 1) * 10 + (S.run.room || 1);
+const areaHpK = () => (!S.run || survOn()) ? 1 : 1 + .01 * Math.max(0, areaLvl() - 1);
+// tier 1 pays +10% coins and XP for the rest of the run, tier 2 +20%, tier 3 +35%
+const EBUFF = {
+  tough: { n: 'Thick skin', d: 'Enemies have 20% more health', t: 1 },
+  fast: { n: 'Forced march', d: 'Enemies move 15% faster', t: 1 },
+  trig: { n: 'Itchy trigger', d: 'Enemies shoot 20% more often', t: 1 },
+  mean: { n: 'Sharpshooters', d: 'Enemies hit 25% harder', t: 2 },
+  swarm: { n: 'Reinforcements', d: '25% more enemies in every room', t: 2 },
+  heal: { n: 'Field medics', d: 'Enemies heal 2% of their health a second', t: 2 },
+  vests: { n: 'Flak vests', d: 'Enemies take 15% less damage', t: 3 },
+  elite: { n: 'Veterans', d: 'Three times as many elite enemies', t: 3 },
+  fury: { n: 'Blood frenzy', d: 'Enemies move 20% faster and hit 20% harder', t: 3 }
+};
+const EB_PAY = [0, .1, .2, .35];
+const ebN = k => (S.run && S.run.ebs ? S.run.ebs.filter(x => x === k).length : 0);
+const ebPay = () => 1 + (S.run && S.run.ebs ? S.run.ebs.reduce((a, k) => a + (EBUFF[k] ? EB_PAY[EBUFF[k].t] : 0), 0) : 0);
+// called at the start of every room on the host (or solo)
+function ebMaybe() {
+  S.ebWait = false; if (!S.run || S.run.war || survOn() || S.net === 'guest') return;
+  const L = areaLvl(); S.run.ebAt = S.run.ebAt || {};
+  if (L % 5 || S.run.ebAt[L]) return;
+  S.run.ebAt[L] = 1; S.ebWait = true; S.ebT = S.time;
+  const pick = t => { const ks = Object.keys(EBUFF).filter(k => EBUFF[k].t === t); return ks[Math.floor(Math.random() * ks.length)]; };
+  S.ebOpts = [pick(1), pick(2), pick(3)];
+}
+function ebShow() {
+  if (!S.ebWait || !S.ebOpts) return;
+  openOv(`<h2>Level ${areaLvl()}: buff the enemy</h2><p class="muted" style="margin:0 0 10px">Pick one. It lasts the whole run. Harder picks pay more coins and XP${S.net ? ' for the whole squad' : ''}.</p>` +
+    S.ebOpts.map(k => { const B = EBUFF[k]; return `<button class="ebO t${B.t}" data-k="${k}"><b>${B.n}</b><small>${B.d}</small><em>${'💀'.repeat(B.t)} +${Math.round(EB_PAY[B.t] * 100)}% coins and XP</em></button>`; }).join(''));
+  document.querySelectorAll('.ebO').forEach(b => b.onclick = () => ebPick(b.dataset.k));
+}
+function ebPick(k) {
+  if (!S.ebWait || !EBUFF[k]) return;
+  S.run.ebs = (S.run.ebs || []).concat(k); S.ebWait = false; S.ebOpts = null; closeOv(); sfx('door');
+  toast(EBUFF[k].n + '! Rewards now +' + Math.round((ebPay() - 1) * 100) + '%', 2.2);
+}
+// the host waits up to 25 seconds, then picks the middle one
+function ebTick() {
+  if (S.ebWait && S.ebOpts && (S.harness || S.bot)) { ebPick(S.ebOpts[Math.floor(Math.random() * 3)]); return; }
+  if (S.ebWait && S.net === 'host' && S.time - (S.ebT || 0) > 25 && S.ebOpts) ebPick(S.ebOpts[1]);
+  if (S.ebWait && !UI.ov && S.ebOpts && S.phase === 'fight') ebShow();
+}
+// guests: read the host's list so rewards and the HUD match
+function ebRead(x) {
+  if (!S.run || !Array.isArray(x)) return;
+  const list = x.filter(k => EBUFF[k]); const old = (S.run.ebs || []).length;
+  S.run.ebs = list; if (list.length > old) toast('Enemy buff: ' + EBUFF[list[list.length - 1]].n, 2);
+}
