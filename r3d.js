@@ -19,6 +19,10 @@ try {
 } catch (e) { renderer = null; }
 const R3D = window.R3D = { ok: !!renderer };
 if (!renderer) { glc.remove(); throw new Error('no webgl'); }
+// Build 30: if the phone drops the 3D view (it can when memory runs low), draw the flat 2D view until 3D comes back instead of a blank white screen
+glc.addEventListener('webglcontextlost', e => { e.preventDefault(); R3D.lost = true; R3D.lostN = (R3D.lostN || 0) + 1; }, false);
+glc.addEventListener('webglcontextrestored', () => { R3D.lost = false; }, false);
+R3D.info = () => { const i = renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, prog: (i.programs || []).length, calls: i.render.calls, tris: i.render.triangles }; };
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1650,12 +1654,6 @@ R3D.frame = (S, V, CH, EN) => {
     animEnemy(a.o, e, dt, S.time);
     a.e = e;
   }
-  for (const [k, a] of actors) if (!live.has(k)) {
-    if (k[0] === 'e' && a.e && !a.e.spawnT) { if (a.o.kind === 'person' || a.o.kind === 'dog') fallers.push({ o: a.o, t: 0 }); else wreck(a.o); }
-    else if (k[0] === 'e') giveBack(a.o);
-    else scene.remove(a.o.root);
-    actors.delete(k);
-  }
   updateWrecks(dt); updateFallers(dt);
   // instanced stuff
   for (const im of ALL_POOLS) im.count = 0;
@@ -1769,6 +1767,14 @@ R3D.frame = (S, V, CH, EN) => {
   for (const im of ALL_POOLS) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
   P_BOOM.material.opacity = .78;
   const tr0 = performance.now();
+  // Build 30: tidy up actors only after everything this frame has been placed. It used to run before the Hold the Line squad,
+  // nests and the boss crate were placed, so those were rebuilt every frame until the phone ran out of graphics memory
+  for (const [k, a] of actors) if (!live.has(k)) {
+    if (k[0] === 'e' && a.e && !a.e.spawnT) { if (a.o.kind === 'person' || a.o.kind === 'dog') fallers.push({ o: a.o, t: 0 }); else wreck(a.o); }
+    else if (k[0] === 'e') giveBack(a.o);
+    else scene.remove(a.o.root);
+    actors.delete(k);
+  }
   renderer.render(scene, camera);
   R3D.tRender = performance.now() - tr0;
 };
@@ -1826,7 +1832,7 @@ R3D.portrait = (cls, lk, wp, gk, upc, cust) => {
   const pk = cls + ':' + (lk | 0) + ':' + (wp || '') + ':' + (gk | 0) + ':' + (upc | 0) + ':' + (cust | 0);
   if (portraitCache[pk]) return portraitCache[pk];
   try {
-    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; }
+    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; const pr = pRenderer; pr.domElement.addEventListener('webglcontextlost', ev => { ev.preventDefault(); if (pRenderer === pr) pRenderer = null; }, false); }
     const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x6b5a3a, 1.6)); const l = new THREE.DirectionalLight(0xffffff, 2.2); l.position.set(-3, 6, 5); sc.add(l);
     const o = makeSoldier(cls, wp || null, lk | 0, gk | 0, cust | 0); sc.add(o.root); if (upc) upgradeLook(o, upc);
     animSoldier(o, .016, { x: 0, z: 0, aim: Math.PI * .28, moving: false, shots: 0, hp: 1, dn: false, iframe: 0 });
@@ -1841,7 +1847,7 @@ const gunIconCache = {};
 R3D.gunIcon = (model) => {
   if (gunIconCache[model]) return gunIconCache[model];
   try {
-    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; }
+    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; const pr = pRenderer; pr.domElement.addEventListener('webglcontextlost', ev => { ev.preventDefault(); if (pRenderer === pr) pRenderer = null; }, false); }
     const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff4e0, 0x5a4a30, 1.8)); const l = new THREE.DirectionalLight(0xffffff, 2.6); l.position.set(-2, 5, 4); sc.add(l);
     const hold = new THREE.Group(); sc.add(hold);
     const inner = new THREE.Group(); hold.add(inner); makeGun(model, inner, {});
@@ -1859,7 +1865,7 @@ R3D.gunIcon = (model) => {
 R3D.genPortrait = (gi) => {
   const key = 'gen' + gi; if (portraitCache[key]) return portraitCache[key];
   try {
-    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; }
+    if (!pRenderer) { pRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); pRenderer.setSize(200, 200, false); pRenderer.outputColorSpace = THREE.SRGBColorSpace; const pr = pRenderer; pr.domElement.addEventListener('webglcontextlost', ev => { ev.preventDefault(); if (pRenderer === pr) pRenderer = null; }, false); }
     const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xfff0d8, 0x5a4a3a, 1.5)); const l = new THREE.DirectionalLight(0xffffff, 2.4); l.position.set(-3, 6, 5); sc.add(l);
     const final = (window.CHAPS[gi] || {}).final, o = final ? makeTrooper('leader') : makeGeneral(gi, 1.75); sc.add(o.root);
     animSoldier(o, .016, { x: 0, z: 0, aim: Math.PI * .5, moving: false, shots: 0, hp: 1, dn: false, iframe: 0, pose: 'wave' });

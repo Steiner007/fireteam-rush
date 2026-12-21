@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 29 · Dec 21';
+const BUILD = 'Build 30 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -1679,7 +1679,7 @@ function drawExtras(g, p) {
   if (u.shield && p.shieldCd <= 0) { g.strokeStyle = '#7fd4ffaa'; g.fillStyle = '#7fd4ff22'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 17, 0, TAU); g.fill(); g.stroke(); }
 }
 
-const use3D = () => window.R3D && window.R3D.ok && !S.no3d;
+const use3D = () => window.R3D && window.R3D.ok && !window.R3D.lost && !S.no3d;
 function render() {
   const g = cx;
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
@@ -2241,6 +2241,7 @@ function hud(dt) {
   $('#roomL').textContent = survHud() || ((S.run.vet ? 'V ' : '') + (S.run.hold ? 'Wave ' + (((S.run.stage || 1) - 1) * 10 + S.run.room) : S.run.chap + '-' + (S.run.stage || 1) + '-' + S.run.room) + (S.rm && S.rm.boss ? ' Boss' : ''));
   $('#hpBar').classList.toggle('veh', !!(p.tankT > 0 && p.veh));
   if (p.tankT > 0 && p.veh) { $('#hpU').style.width = clamp(p.vhp / p.vmhp * 100, 0, 100) + '%'; $('#hpT').textContent = (p.veh === 'tank' ? 'Tank ' : p.veh === 'run' ? 'Truck ' : 'Jeep ') + Math.ceil(p.vhp) + ' · You ' + Math.ceil(p.hp); }
+  if (!(S.hudPT > 0)) { S.hudPT = .25; hudPlace(); } else S.hudPT -= 1 / 60;
   const ur = ultReady(), ub = $('#ultB'); ub.classList.toggle('on', ur); document.body.classList.toggle('ultOn', ur); if (ur && ub.dataset.u !== window.myUlt()) { ub.dataset.u = window.myUlt(); ub.textContent = ultName(ub.dataset.u) + '!'; } $('#ultU').style.width = (p.ult || 0) + '%'; $('#ultM').classList.toggle('full', (p.ult || 0) >= 100);
   if (S.rvNear) { const t = S.rvT[S.rvNear.peer] || 0; $('#rvL').textContent = 'Reviving ' + S.rvNear.name + '… ' + Math.round(t / 2.2 * 100) + '%'; $('#rvL').classList.add('on'); } else $('#rvL').classList.remove('on');
   $('#coinL').textContent = '🪙 ' + (S.run.coins || 0);
@@ -2274,6 +2275,15 @@ window.addEventListener('blur', () => { IN.keys = {}; IN.id = null; IN.active = 
 window.addEventListener('resize', () => { readSafe(); resize(); });
 document.addEventListener('gesturestart', e => e.preventDefault());
 
+// Build 30: keep the ultimate button, its meter and the capture bar just under the top bar, whatever the phone's notch
+function hudPlace() {
+  const hr = document.querySelector('#hud .hrow'); if (!hr || !hr.offsetHeight) return;
+  const y = Math.round(hr.getBoundingClientRect().bottom), um = $('#ultM'), ub = $('#ultB'), cb = $('#capB'), bb = $('#bossBar');
+  um.style.top = (y + 6) + 'px';
+  let b = y + 20; if (bb && bb.offsetHeight) b = Math.max(b, Math.round(bb.getBoundingClientRect().bottom) + 8);
+  ub.style.top = b + 'px';
+  cb.style.top = (document.body.classList.contains('ultOn') ? b + (ub.offsetHeight || 44) + 8 : Math.max(y + 22, bb && bb.offsetHeight ? b : 0)) + 'px';
+}
 // ---------- bot (used by the automated tests) ----------
 function botInput() {
   const p = S.me; if (!p || p.dn) return { x: 0, y: 0 };
@@ -3653,7 +3663,7 @@ function betterThanWorn(it) {
 }
 function itemCard(it, eqSlot) {
   const g = GEAR[it.t], c = RAR[it.r].c, up = eqSlot && it.lv < RAR[it.r].max && META.coins >= upCost(it);
-  return `<button class="it r${it.r}${AR.sel === it.u ? ' sel' : ''}" data-u="${it.u}" style="--rc:${c}"><i class="ic" data-t="${it.t}"></i><span class="lv">Lv ${it.lv}</span>${eqSlot ? '' : `<b>${g.n}</b>`}${up ? '<em class="upa" title="Can upgrade">▲</em>' : !eqSlot && it.nw ? '<em class="nw">New</em>' : !eqSlot && betterThanWorn(it) ? '<em class="bt">▲</em>' : ''}</button>`;
+  return `<button class="it r${it.r}${AR.sel === it.u ? ' sel' : ''}" data-u="${it.u}" style="--rc:${c}"><i class="ic" data-t="${it.t}"></i><span class="lv">Lv ${it.lv}</span>${eqSlot ? '' : `<b>${g.n}</b>`}${it.lk ? '<em class="lkb">🔒</em>' : ''}${up ? '<em class="upa" title="Can upgrade">▲</em>' : !eqSlot && it.nw ? '<em class="nw">New</em>' : !eqSlot && betterThanWorn(it) ? '<em class="bt">▲</em>' : ''}</button>`;
 }
 function slotTile(s) {
   const it = itemById(META.eq[s.id]);
@@ -3686,7 +3696,7 @@ function drawItemInfo() {
   const sh = $('#arSheet'), box = $('#arInfo'), it = AR.sel && itemById(AR.sel);
   if (!it) { sh.classList.remove('on'); box.innerHTML = ''; return; }
   const g = GEAR[it.t], R = RAR[it.r], st = itemStats(it), on = Object.values(META.eq).includes(it.u), max = R.max, cost = upCost(it);
-  const same = META.inv.filter(i => i.t === it.t && i.r === it.r && i.u !== it.u);
+  const eqU = new Set(Object.values(META.eq)), same = META.inv.filter(i => i.t === it.t && i.r === it.r && i.u !== it.u && !i.lk && !eqU.has(i.u)); // Build 30: locked and worn gear is never used up
   const nxt = Object.assign({}, it, { lv: it.lv + 1 }), st2 = itemStats(nxt);
   let sl = slotOf(it); const wornU = sl === 'charm' ? (META.eq.charm1 && META.eq.charm2 ? META.eq.charm1 : null) : META.eq[sl], worn = !on && wornU ? itemById(wornU) : null, wst = worn ? itemStats(worn) : {};
   const rows = Object.keys(st).map(k => { const d = worn ? st[k] - (wst[k] || 0) : 0; return `<div class="srow"><span><i style="background:${STAT_C[k] || '#c9c9c0'}"></i>${STAT_N[k]}</span><b>${fmtStat(k, st[k])}</b>${it.lv < max ? `<em>→ ${fmtStat(k, st2[k])}</em>` : '<em class="mx">Max</em>'}${worn && Math.abs(d) > 1e-9 ? `<small class="${d > 0 ? 'gd' : 'bd'}">${d > 0 ? '▲' : '▼'} vs worn</small>` : ''}</div>`; }).join('');
@@ -3700,7 +3710,9 @@ function drawItemInfo() {
     <div class="arb">${on ? '<button id="aUn" class="ghost">Take off</button>' : '<button class="main" id="aEq">Equip</button>'}
     <button id="aUp" class="upb" ${it.lv >= max || META.coins < cost ? 'disabled' : ''}>${it.lv >= max ? 'Max level' : `Upgrade <span>🪙 ${cost.toLocaleString()}</span>`}</button>
     ${it.r < 4 ? `<button id="aMg" ${same.length < 2 ? 'disabled' : ''}>Merge 3 into <span style="color:${RAR[it.r + 1].c}">${RAR[it.r + 1].n}</span>${same.length < 2 ? ` <small>(${same.length + 1} of 3)</small>` : ''}</button>` : ''}
-    ${on || META.inv.length <= 1 ? '' : `<button class="ghost" id="aSell">Sell <span>🪙 ${sellVal(it)}</span></button>`}</div>`;
+    ${on || it.lk || META.inv.length <= 1 ? '' : `<button class="ghost" id="aSell">Sell <span>🪙 ${sellVal(it)}</span></button>`}
+    <button class="ghost lkt" id="aLk">${it.lk ? '🔓 Unlock' : '🔒 Lock'}</button></div>
+    ${it.lk ? '<p class="muted lkn">Locked: it can\'t be sold or used up in a merge. It can still be the one that levels up.</p>' : ''}`;
   box.querySelectorAll('.ic').forEach(drawIcon);
   sh.classList.add('on');
   const q = s => box.querySelector(s);
@@ -3714,8 +3726,43 @@ function drawItemInfo() {
     for (const u of use) { META.inv = META.inv.filter(i => i !== u); for (const k in META.eq) if (META.eq[k] === u.u) delete META.eq[k]; }
     it.r++; it.lv = Math.max(it.lv, ...use.map(u => u.lv)); metaChanged(); sfx('door'); toast('Merged into ' + RAR[it.r].n + ' ' + g.n + '!', 2); drawArmory();
   };
-  if (q('#aSell')) q('#aSell').onclick = () => { META.coins += sellVal(it); META.inv = META.inv.filter(i => i !== it); AR.sel = null; metaChanged(); sfx('coin'); drawArmory(); };
+  q('#aLk').onclick = () => { if (it.lk) delete it.lk; else it.lk = 1; metaChanged(); sfx('tick'); drawArmory(); };
+  if (q('#aSell')) q('#aSell').onclick = () => { if (it.lk) return; META.coins += sellVal(it); META.inv = META.inv.filter(i => i !== it); AR.sel = null; metaChanged(); sfx('coin'); drawArmory(); };
 }
+// Build 30: Auto merge. Merges every set of 3 matching items, over and over, up the rarities.
+// Locked and worn gear is never used up; if one of the 3 is worn or locked, that one is the one that levels up.
+function autoMergePlan() {
+  const eqU = new Set(Object.values(META.eq)), inv = META.inv.map(i => ({ ...i })), steps = [];
+  for (let guard = 0; guard < 500; guard++) {
+    let did = false;
+    const groups = {}; for (const i of inv) if (i.r < 4 && GEAR[i.t]) (groups[i.t + ':' + i.r] = groups[i.t + ':' + i.r] || []).push(i);
+    for (const k in groups) {
+      const g = groups[k]; const food = g.filter(i => !i.lk && !eqU.has(i.u)).sort((a, b) => a.lv - b.lv);
+      const keep = g.filter(i => i.lk || eqU.has(i.u)).sort((a, b) => (eqU.has(b.u) - eqU.has(a.u)) || b.lv - a.lv);
+      let tgt, eat;
+      if (keep.length && food.length >= 2) { tgt = keep[0]; eat = food.slice(0, 2); }
+      else if (food.length >= 3) { const f = food.slice(0, 3).sort((a, b) => b.lv - a.lv); tgt = f[0]; eat = f.slice(1); }
+      else continue;
+      for (const e of eat) inv.splice(inv.indexOf(e), 1);
+      tgt.r++; tgt.lv = Math.max(tgt.lv, ...eat.map(e => e.lv)); steps.push({ t: tgt.t, r: tgt.r }); did = true; break;
+    }
+    if (!did) break;
+  }
+  return { inv, steps };
+}
+function autoMerge() {
+  const b = $('#arAuto'), pl = autoMergePlan();
+  if (!pl.steps.length) { toast('Nothing to merge. You need 3 of the same item and rarity.', 2.2); return; }
+  if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = `Merge ${pl.steps.length} set${pl.steps.length > 1 ? 's' : ''}? Tap again`; clearTimeout(b._t); b._t = setTimeout(() => { delete b.dataset.arm; b.textContent = '⚡ Auto merge'; }, 3500); return; }
+  delete b.dataset.arm; clearTimeout(b._t); b.textContent = '⚡ Auto merge';
+  const live = new Map(META.inv.map(i => [i.u, i])); const keepU = new Set(pl.inv.map(i => i.u));
+  for (const i of pl.inv) { const o = live.get(i.u); if (o) { o.r = i.r; o.lv = i.lv; } }
+  META.inv = META.inv.filter(i => keepU.has(i.u)); for (const k in META.eq) if (!keepU.has(META.eq[k])) delete META.eq[k];
+  metaChanged(); sfx('door');
+  const top = pl.steps.reduce((a, s) => s.r > a.r ? s : a, pl.steps[0]);
+  toast(`Merged ${pl.steps.length} set${pl.steps.length > 1 ? 's' : ''}. Best: ${RAR[top.r].n} ${GEAR[top.t].n}`, 2.6); AR.sel = null; drawArmory();
+}
+$('#arAuto').onclick = () => { audioOn(); autoMerge(); };
 $('#arSheet').onclick = e => { if (e.target.id === 'arSheet') closeSheet(); };
 // how a weapon does against each kind of target, in plain words
 const VS_LBL = [['inf', 'Soldiers'], ['armor', 'Tanks'], ['heavy', 'Bosses'], ['air', 'Planes']];
