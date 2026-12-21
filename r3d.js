@@ -1136,6 +1136,16 @@ function buildRoom(S, CH) {
     }
     capFlag = { flag: flags[0], flags };
   }
+  if (rm.hold && rm.flag) { // Hold the Line: the flag you're holding, and nothing else to start
+    const fg = new THREE.Group(); fg.position.set(wx(rm.flag.x), 0, wz(rm.flag.y));
+    mesh(G.cyl, M('#3a3a34', { roughness: .8 }), .7, .8, .3, 0, .15, 0, fg);
+    mesh(G.cyl, M('#d8d8d0', { metalness: .5, roughness: .3 }), .09, .09, 6.2, 0, 3.1, 0, fg);
+    mesh(G.sph, M('#d8b040', { metalness: .6, roughness: .3 }), .2, .2, .2, 0, 6.25, 0, fg);
+    mesh(G.cyl, M('#d8b040', { roughness: .6 }), 1.5, 1.5, .03, 0, .02, 0, fg, false);
+    const fl = new THREE.Group(); fl.position.y = 5.0; fg.add(fl); mesh(G.box, M('#6f8a3a', { roughness: .8 }), 2.2, 1.4, .06, 1.15, 0, 0, fl);
+    mesh(G.cyl, M('#ffffff'), .38, .38, .03, 1.15, 0, .05, fl, false).rotation.x = Math.PI / 2;
+    roomG.add(fg);
+  }
   const sk = kind + ':' + AW + 'x' + AH;
   for (const k in staticCache) staticCache[k].group.visible = false;
   if (!staticCache[sk]) {
@@ -1470,8 +1480,8 @@ function placeCam(lookZ, lookX) { const c = camFit, x = lookX || 0; camera.posit
 function screenY(x, y, z, V) { tmpV.set(x, y, z).project(camera); return (1 - tmpV.y) / 2 * V.ch; }
 function screenX(x, y, z, V) { tmpV.set(x, y, z).project(camera); return (tmpV.x + 1) / 2 * V.cw; }
 function fitCamera(V) {
-  const key = V.cw + 'x' + V.ch + ':' + V.oy + ':' + AR().W + 'x' + AR().H;
-  VISW = 25 * Math.sqrt(AR().W / 360);
+  const key = V.cw + 'x' + V.ch + ':' + V.oy + ':' + AR().W + 'x' + AR().H + (AR().big ? 'b' : '');
+  VISW = AR().big ? 27 : 25 * Math.sqrt(AR().W / 360); // a massive field keeps the normal zoom and scrolls both ways
   if (camFit.key === key) return; camFit.key = key;
   renderer.setSize(V.cw, V.ch, false);
   camera.aspect = V.cw / V.ch; camera.fov = 40; camera.updateProjectionMatrix();
@@ -1527,7 +1537,7 @@ R3D.frame = (S, V, CH, EN) => {
   const sh = S.shake || 0, me = S.me;
   const want = Math.max(camFit.lo, Math.min(camFit.hi, (me ? wz(me.y) : 20) - 4));
   camFit.lz = camFit.snap || S.fade > .8 ? want : camFit.lz + (want - camFit.lz) * Math.min(1, dt * 5); camFit.snap = false;
-  const wantX = Math.max(-camFit.xr, Math.min(camFit.xr, me ? wx(me.x) * .8 : 0));
+  const wantX = Math.max(-camFit.xr, Math.min(camFit.xr, me ? wx(me.x) * (AR().big ? 1 : .8) : 0));
   camFit.lx = camFit.snapX || S.fade > .8 ? wantX : (camFit.lx || 0) + (wantX - (camFit.lx || 0)) * Math.min(1, dt * 5); camFit.snapX = false;
   placeCam(camFit.lz, camFit.lx);
   if (sh) { camera.position.x += (Math.random() - .5) * sh * .05; camera.position.z += (Math.random() - .5) * sh * .05; }
@@ -1637,6 +1647,7 @@ R3D.frame = (S, V, CH, EN) => {
       if (d.t === 'mg') { const s = sp.mg[d.slot]; if (!s) continue; const k = 'hbm' + d.slot; live.add(k); const a = getActor(k, () => makeNest(hk)); a.o.root.position.set(wx(s.x), 0, wz(s.y)); a.o.root.rotation.y = yawOf(d.aim == null ? -Math.PI / 2 : d.aim); }
       else if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; if (s.h > s.w) { for (let y = s.y - s.h / 2 + 6; y < s.y + s.h / 2; y += 12) { put(P_WIRE, wx(s.x), .35, wz(y), 1, Math.PI / 2 + .7); put(P_WIRE, wx(s.x), .35, wz(y), 1, Math.PI / 2 - .7); } } else for (let x = s.x - s.w / 2 + 6; x < s.x + s.w / 2; x += 12) { put(P_WIRE, wx(x), .35, wz(s.y), 1, .7); put(P_WIRE, wx(x), .35, wz(s.y), 1, -.7); } }
       else if (d.t === 'mine' && d.hp > 0) { const s = sp.mine[d.slot]; if (!s) continue; put(P_MINE, wx(s.x), .05, wz(s.y), 1); }
+      else if (d.t === 'mortar') { const s = sp.mortar && sp.mortar[d.slot]; if (!s) continue; const k = 'hbo' + d.slot; live.add(k); const a = getActor(k, () => makeNest(hk)); a.o.root.position.set(wx(s.x), 0, wz(s.y)); a.o.root.rotation.y = yawOf(-Math.PI / 2); a.o.root.scale.setScalar(.8); }
     }
   }
   // prison break: machine gun lanes, spotlights and tower searchlights
