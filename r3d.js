@@ -294,6 +294,14 @@ function makePerson(look) {
     else if (D === 'stripe') mesh(G.box, M('#f4f2ea'), .07, .3, .02, 0, 0, 0, dp, false);
     else if (D === 'heart') for (const sx of [-1, 1]) { const h = mesh(G.box, M('#e23b3b'), .1, .15, .02, sx * .04, 0, 0, dp, false); h.rotation.z = sx * -.7; }
     else if (D === 'clover') for (const [x, y] of [[0, .06], [-.06, -.02], [.06, -.02]]) mesh(G.sph, M('#3fae4a'), .07, .07, .02, x, y, 0, dp, false);
+    else if (D === 'bolt') { for (const [x, y, r] of [[.03, .07, .5], [-.03, -.05, .5]]) { const b = mesh(G.box, M('#ffd84a'), .06, .16, .02, x, y, 0, dp, false); b.rotation.z = r; } const c = mesh(G.box, M('#ffd84a'), .12, .04, .02, 0, .01, 0, dp, false); c.rotation.z = -.2; }
+    else if (D === 'flame') { mesh(G.sph, M('#ff7a2a'), .08, .12, .02, 0, -.02, 0, dp, false); mesh(G.sph, M('#ffd84a'), .045, .07, .021, 0, -.04, 0, dp, false); const t = mesh(G.box, M('#ff7a2a'), .04, .1, .02, .02, .1, 0, dp, false); t.rotation.z = -.3; }
+    else if (D === 'paw') { mesh(G.sph, M('#f4f2ea'), .07, .06, .02, 0, -.04, 0, dp, false); for (const [x, y] of [[-.07, .04], [-.025, .08], [.025, .08], [.07, .04]]) mesh(G.sph, M('#f4f2ea'), .028, .03, .02, x, y, 0, dp, false); }
+    else if (D === 'dice') for (const [x, r] of [[-.06, .3], [.06, -.25]]) { const b = mesh(G.box, M('#f4f2ea'), .1, .1, .03, x, 0, 0, dp, false); b.rotation.z = r; mesh(G.sph, M('#151515'), .018, .018, .02, x, 0, .02, dp, false); }
+    else if (D === 'anchor') { mesh(G.box, M('#f4f2ea'), .03, .2, .02, 0, 0, 0, dp, false); mesh(G.box, M('#f4f2ea'), .12, .03, .02, 0, .06, 0, dp, false); for (const sx of [-1, 1]) { const b = mesh(G.box, M('#f4f2ea'), .03, .08, .02, sx * .05, -.08, 0, dp, false); b.rotation.z = sx * .7; } }
+    else if (D === 'crown') { mesh(G.box, M('#ffd84a', { metalness: .5, roughness: .3 }), .18, .06, .02, 0, -.04, 0, dp, false); for (const x of [-.07, 0, .07]) mesh(G.cone, M('#ffd84a', { metalness: .5, roughness: .3 }), .03, .03, .08, x, .03, 0, dp, false); }
+    else if (D === 'moon') { mesh(G.sph, M('#f4f2ea'), .1, .1, .02, 0, 0, 0, dp, false); mesh(G.sph, M('#4f5a2e'), .085, .09, .021, .04, .02, .002, dp, false); }
+    else if (D === 'diamond') { const b = mesh(G.box, M('#7fd4ff', { metalness: .3, roughness: .2 }), .12, .12, .02, 0, 0, 0, dp, false); b.rotation.z = Math.PI / 4; }
     else if (D === 'star') { for (let k = 0; k < 2; k++) { const b = mesh(G.box, M('#f4f2ea'), .2, .06, .02, 0, 0, 0, dp, false); b.rotation.z = k * 1.26; } const b2 = mesh(G.box, M('#f4f2ea'), .2, .06, .02, 0, 0, 0, dp, false); b2.rotation.z = -1.26; }
   }
   // arms: shoulder pivots, stretched to reach the hands
@@ -306,8 +314,12 @@ function makePerson(look) {
   const gun = makeGun(look.gun, gunMount, look.gunOpt);
   if (look.gun === 'flamer') gun.g.scale.setScalar(1.05);
   const flash = flashable(root);
+  // Build 26: cleaner, slightly more grown-up proportions: a smaller head and longer legs, still chunky and cartoony
+  head.scale.multiplyScalar(.86); head.position.y -= .03;
+  for (const L of [legL, legR]) L.scale.set(1.04, 1.2, 1.04);
+  hips.position.y = .58;
   root.scale.setScalar(look.scale || 1.75);
-  return { root, body, hips, torso, head, legL, legR, armL, armR, armLm, armRm, handL, handR, gunMount, gun, flash, cls: look.gun, model: look.gun, mount0: gunMount.position.clone(), t: Math.random() * 10, run: 0, recoil: 0, reload: 0, hurt: 0, dead: 0, lastShots: null, lastHp: null, px: null, pz: null, speed: 0, shotsSinceReload: 0, hipY: .5, flashCol: look.flashCol || [1, .35, .3], kind: 'person' };
+  return { hipY: .58, root, body, hips, torso, head, legL, legR, armL, armR, armLm, armRm, handL, handR, gunMount, gun, flash, cls: look.gun, model: look.gun, mount0: gunMount.position.clone(), t: Math.random() * 10, run: 0, recoil: 0, reload: 0, hurt: 0, dead: 0, lastShots: null, lastHp: null, px: null, pz: null, speed: 0, shotsSinceReload: 0, hipY: .5, flashCol: look.flashCol || [1, .35, .3], kind: 'person' };
 }
 // American soldier: olive drab, M1 helmet, class accent on the scarf
 // what each soldier type looks like before gear: its own uniform shade, hat and kit
@@ -364,7 +376,14 @@ function makeSoldier(cls, wp, lk, gearN, cust) {
     if (cu.decal === 'net') look.net = true; else if (cu.decal) look.decal = cu.decal;
     if (cu.scarf === 'none') look.scarf = null; else if (cu.scarf) look.scarf = cu.scarf;
   }
-  return makePerson(look);
+  const o = makePerson(look);
+  if (model === 'knife' || model === 'shovel') { // Build 26: melee soldiers carry a riot shield on the off arm
+    const sh = new THREE.Group(); sh.position.set(-.34, .34, .44); sh.rotation.y = .35; o.torso.add(sh);
+    mesh(G.box, M('#5d6858', { roughness: .45, metalness: .35 }), .62, .9, .07, 0, 0, 0, sh);
+    mesh(G.box, M('#8e9a86', { roughness: .4, metalness: .5 }), .66, .06, .08, 0, .42, 0, sh, false); mesh(G.box, M('#8e9a86', { roughness: .4, metalness: .5 }), .66, .06, .08, 0, -.42, 0, sh, false);
+    mesh(G.box, M('#cfd6dc', { roughness: .2, metalness: .1 }), .34, .1, .08, 0, .24, 0, sh, false);
+  }
+  return o;
 }
 // jeep with a mounted machine gun
 function makeJeep() {
@@ -406,6 +425,18 @@ function makeTrooper(t, kind) {
   const snow = kind === 'snow', uni = snow ? '#e6eaec' : GREY, dk = snow ? '#c4cacd' : GREY_DK, helmCol = snow ? '#e8ecef' : '#5c625a';
   const base = { uni, dk, helm: 'stahl', helmCol, face: 'angry', boots: '#1c1c1c', tallBoots: true, belt: '#222', pack: 'german', pouches: true, gunOpt: { wood: '#7a4a28' }, flashCol: [.55, .55, .55] };
   if (t === 'grunt') return makePerson(Object.assign(base, { gun: 'kar' }));
+  // Build 26 enemies
+  if (t === 'nadier') return makePerson(Object.assign(base, { gun: 'stick', helm: 'stahl', bandolier: true, scale: 1.75 }));
+  if (t === 'bayo') { const o = makePerson(Object.assign(base, { gun: 'kar', scale: 1.8 })); mesh(G.cone, M('#d8dde0', { metalness: .7, roughness: .3 }), .05, .05, .42, 0, 0, 1.25, o.gunMount, false).rotation.x = Math.PI / 2; return o; }
+  if (t === 'mule') { const o = makePerson(Object.assign(base, { gun: 'pistol', helm: 'fieldcap', helmCol: snow ? '#e8ecef' : '#6a7066', pack: null, pouches: false, scale: 1.7 })); const cr = mesh(G.rbox, M('#8a6a3a', { roughness: .8 }), .7, .6, .5, 0, .42, -.5, o.torso); mesh(G.box, M('#5a4426'), .72, .06, .52, 0, .42, -.5, o.torso, false); return o; }
+  if (t === 'raider') return makePerson(Object.assign(base, { gun: 'shovel', uni: snow ? '#d8dcde' : '#6a6656', dk: snow ? '#b8bcbe' : '#4a463a', helm: 'cap', helmCol: snow ? '#e8ecef' : '#4a463a', pack: null, scale: 1.75 }));
+  if (t === 'cav') {
+    const o = makePerson(Object.assign(base, { gun: 'kar', helm: 'fieldcap', helmCol: snow ? '#e8ecef' : '#5c625a', pack: null, scale: 1.7 })), bk = new THREE.Group(); o.root.add(bk);
+    const fr = M('#2e3230', { metalness: .5, roughness: .4 });
+    for (const z of [-.62, .62]) { const w = mesh(G.torus, M('#1a1a1a', { roughness: .7 }), .34, .34, .5, 0, .34, z, bk); w.rotation.y = Math.PI / 2; }
+    mesh(G.box, fr, .06, .06, 1.2, 0, .5, 0, bk); const fk = mesh(G.box, fr, .05, .5, .05, 0, .48, .55, bk); fk.rotation.x = -.3; mesh(G.box, fr, .5, .05, .05, 0, .74, .48, bk);
+    return o;
+  }
   if (t === 'medicE') return makePerson(Object.assign(base, { gun: 'pistol', pack: 'medic', armband: '#f4f4f0', helmCol: snow ? '#e8ecef' : '#7a8078' }));
   if (t === 'sapper') return makePerson(Object.assign(base, { gun: 'stick', pack: 'tnt', helm: 'fieldcap', helmCol: snow ? '#e8ecef' : '#6a7066', scale: 1.7 }));
   if (t === 'rkt') return makePerson(Object.assign(base, { gun: 'bazooka', pack: 'rockets', gunOpt: { wood: '#5a5f58' }, scale: 1.8 }));
@@ -752,7 +783,7 @@ function makeMech() {
   const o = { root, body, kind: 'mech', parts: { hips, legL, legR, torso, guns, pilot }, t: 0, recoil: 0, hurt: 0, px: null, pz: null, speed: 0 };
   root.scale.setScalar(1.15); o.flash = flashable(root); return o;
 }
-const HUMAN = { mtn: 1, radio: 1, ghost: 1, grunt: 1, gunner: 1, mortar: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, medicE: 1, sapper: 1, rkt: 1, smgE: 1, dogh: 1, engr: 1, para: 1 };
+const HUMAN = { mule: 1, cav: 1, nadier: 1, bayo: 1, raider: 1, mtn: 1, radio: 1, ghost: 1, grunt: 1, gunner: 1, mortar: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, medicE: 1, sapper: 1, rkt: 1, smgE: 1, dogh: 1, engr: 1, para: 1 };
 // enemy models are kept and reused, so a new wave doesn't have to build them from scratch
 const enemyPool = new Map();
 const poolKey = (t, kind, foot) => t + ':' + (HUMAN[t] || t === 'turret' || t === 'general' ? kind : '') + (foot ? 'f' : '');
@@ -827,7 +858,7 @@ function workQueue() {
     let l = enemyPool.get(b.k); if (!l) enemyPool.set(b.k, l = []); l.push(o);
   }
 }
-const EN_T = { medicE: 1, sapper: 1, rkt: 1, moto: 1, truck: 1, panzer: 1, grunt: 1, rusher: 1, drone: 1, gunner: 1, mortar: 1, turret: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, dozer: 1, walker: 1, gunship: 1, fuhrer: 1 };
+const EN_T = { mule: 1, cav: 1, nadier: 1, bayo: 1, raider: 1, medicE: 1, sapper: 1, rkt: 1, moto: 1, truck: 1, panzer: 1, grunt: 1, rusher: 1, drone: 1, gunner: 1, mortar: 1, turret: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, dozer: 1, walker: 1, gunship: 1, fuhrer: 1 };
 let curGi = 0;
 function makeEnemy(t, kind, foot) {
   let o;
@@ -1510,6 +1541,13 @@ R3D.toScreen = (x, y, h, V) => { proj.set(wx(x), h || 0, wz(y)).project(camera);
 const actors = new Map();   // key -> {o, kind, seen}
 window.R3D_ACTORS = actors;
 let lastT = performance.now(), lastEbId = 0;
+function makeCrate() { // power-up box: a wooden crate with gold straps and a glowing star on top
+  const root = new THREE.Group();
+  mesh(G.rbox, M('#9a7444', { roughness: .8 }), 1.6, 1.6, 1.6, 0, .8, 0, root);
+  for (const r of [0, Math.PI / 2]) { const b = mesh(G.box, M('#ffd65a', { metalness: .6, roughness: .3 }), 1.66, 1.66, .26, 0, .8, 0, root); b.rotation.y = r; }
+  const st = mesh(G.sph, glow(0xfff0a0), .32, .32, .32, 0, 2.0, 0, root, false);
+  return { root };
+}
 function getActor(key, make) { let a = actors.get(key); if (!a) { a = { o: make(), seen: 0 }; scene.add(a.o.root); actors.set(key, a); } return a; }
 let frameNo = 0;
 // drop to lighter settings if the phone can't keep up
@@ -1650,6 +1688,8 @@ R3D.frame = (S, V, CH, EN) => {
       else if (d.t === 'mortar') { const s = sp.mortar && sp.mortar[d.slot]; if (!s) continue; const k = 'hbo' + d.slot; live.add(k); const a = getActor(k, () => makeNest(hk)); a.o.root.position.set(wx(s.x), 0, wz(s.y)); a.o.root.rotation.y = yawOf(-Math.PI / 2); a.o.root.scale.setScalar(.8); }
     }
   }
+  // the boss's power-up box
+  if (S.pbox) { live.add('pbox'); const a = getActor('pbox', makeCrate); a.o.root.position.set(wx(S.pbox.x), .5 + Math.sin(S.time * 3) * .25, wz(S.pbox.y)); a.o.root.rotation.y = S.time * 1.4; }
   // prison break: machine gun lanes, spotlights and tower searchlights
   if (S.pr && !S.pr.done && typeof prBullets === 'function') {
     const P = S.pr, t = P.t, pk = (CH[S.run.chap - 1] || {}).kind;
@@ -1684,6 +1724,7 @@ R3D.frame = (S, V, CH, EN) => {
     if (p.dn || p.tankT > 0) continue;
     const u = p.up || {};
     if (u.orb) { const n = u.orb * 2; for (let i = 0; i < n; i++) { const a = p.orbA + i * TAU / n; put(P_ORB, wx(p.x + Math.cos(a) * 44), 1.0, wz(p.y + Math.sin(a) * 44), 1, S.time * 12); } }
+    if (u.spinr) { const n = u.spinr * 2; for (let i = 0; i < n; i++) { const a = -p.orbA * .8 + i * TAU / n; put(P_ORB, wx(p.x + Math.cos(a) * 72), 1.0, wz(p.y + Math.sin(a) * 72), 1.4, -S.time * 12); } }
     if (u.drone) for (let i = 0; i < u.drone; i++) { const d = window.dronePos(p, i); put(P_DRONE, wx(d.x), 2.6 + Math.sin(S.time * 4 + i) * .2, wz(d.y + 22), 1); }
     if (u.shield && p.shieldCd <= 0) put(P_SHIELD, wx(p.x), 1.1, wz(p.y), 1);
   }
