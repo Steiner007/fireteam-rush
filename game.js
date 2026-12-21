@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 26 · Dec 21';
+const BUILD = 'Build 27 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -416,7 +416,7 @@ function pst0(p) {
   };
 }
 const UPC_TAGS = ['gun', 'tank', 'boom', 'melee', 'long', 'close', 'sup', 'gen', 'combo'];
-function upCode(picks) { const c = Array(9).fill(0); for (const id of picks) { const u = UP[id]; if (!u || id === 'cash' || id === 'heal') continue; const i = UPC_TAGS.indexOf(u.tag || 'gen'); if (i >= 0) c[i] = Math.min(3, c[i] + 1); } return c.reduce((a, v, i) => a | (v << (i * 2)), 0); }
+function upCode(picks) { const c = Array(9).fill(0); let t = 0; for (const id of picks) { const u = UP[id]; if (!u || id === 'cash' || id === 'heal') continue; t++; const i = UPC_TAGS.indexOf(u.tag || 'gen'); if (i >= 0) c[i] = Math.min(3, c[i] + 1); } return c.reduce((a, v, i) => a | (v << (i * 2)), 0) | (Math.min(63, t) << 18); }
 function applyPick(p, id, silent) {
   p.picks.push(id); p.up[id] = (p.up[id] || 0) + 1; p.upc = upCode(p.picks);
   if (id === 'hp') { p.mhp += 20; p.hp += 20; }
@@ -2239,7 +2239,7 @@ function hud(dt) {
   $('#roomL').textContent = survHud() || ((S.run.vet ? 'V ' : '') + (S.run.hold ? 'Wave ' + (((S.run.stage || 1) - 1) * 10 + S.run.room) : S.run.chap + '-' + (S.run.stage || 1) + '-' + S.run.room) + (S.rm && S.rm.boss ? ' Boss' : ''));
   $('#hpBar').classList.toggle('veh', !!(p.tankT > 0 && p.veh));
   if (p.tankT > 0 && p.veh) { $('#hpU').style.width = clamp(p.vhp / p.vmhp * 100, 0, 100) + '%'; $('#hpT').textContent = (p.veh === 'tank' ? 'Tank ' : p.veh === 'run' ? 'Truck ' : 'Jeep ') + Math.ceil(p.vhp) + ' · You ' + Math.ceil(p.hp); }
-  const ur = ultReady(), ub = $('#ultB'); ub.classList.toggle('on', ur); if (ur && ub.dataset.u !== window.myUlt()) { ub.dataset.u = window.myUlt(); ub.textContent = ultName(ub.dataset.u) + '!'; } $('#ultU').style.width = (p.ult || 0) + '%'; $('#ultM').classList.toggle('full', (p.ult || 0) >= 100);
+  const ur = ultReady(), ub = $('#ultB'); ub.classList.toggle('on', ur); document.body.classList.toggle('ultOn', ur); if (ur && ub.dataset.u !== window.myUlt()) { ub.dataset.u = window.myUlt(); ub.textContent = ultName(ub.dataset.u) + '!'; } $('#ultU').style.width = (p.ult || 0) + '%'; $('#ultM').classList.toggle('full', (p.ult || 0) >= 100);
   if (S.rvNear) { const t = S.rvT[S.rvNear.peer] || 0; $('#rvL').textContent = 'Reviving ' + S.rvNear.name + '… ' + Math.round(t / 2.2 * 100) + '%'; $('#rvL').classList.add('on'); } else $('#rvL').classList.remove('on');
   $('#coinL').textContent = '🪙 ' + (S.run.coins || 0);
   const boss = S.en.find(e => EN[e.t].boss && !e.spawnT);
@@ -2261,7 +2261,7 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (e.pointerId !== IN.id) return;
   let dx = e.clientX - IN.ox, dy = e.clientY - IN.oy; const l = Math.hypot(dx, dy), R0 = 52;
-  if (l > R0) { IN.ox += dx / l * (l - R0); IN.oy += dy / l * (l - R0); dx = e.clientX - IN.ox; dy = e.clientY - IN.oy; }
+  if (l > R0) { dx = dx / l * R0; dy = dy / l * R0; } // Build 27: the stick's base stays where you first pressed
   IN.jx = dx / R0; IN.jy = dy / R0;
 });
 const endPtr = e => { if (e.pointerId !== IN.id) return; IN.id = null; IN.active = false; IN.jx = IN.jy = 0; };
@@ -2559,7 +2559,7 @@ function readMate(peer, pr, isHost) {
   const pat = num(a[7]); m.up = { front: pat & 3, diag: (pat >> 2) & 3, side: (pat >> 4) & 1, rear: (pat >> 5) & 1, sniper: (pat >> 6) & 1, launcher: (pat >> 7) & 1, dual: (pat >> 8) & 1, orb: clamp(num(a[8]), 0, 2), drone: clamp(num(a[9]), 0, 2), shield: a[5] & 8 ? 1 : 0 };
   if (m.shots != null && num(a[6]) !== m.shots && !m.dn && !m.tankT) fireVolley({ x: m.rx, y: m.ry, cls: m.cls, up: m.up, wp: m.wp, ride: !!(a[5] & 64) }, aim, false);
   m.shots = num(a[6]);
-  m.gear = clamp(num(a[13]) | 0, 0, 2047); m.ult = clamp(num(a[11]), 0, 100); m.look = clamp(num(a[12]) | 0, 0, 11); m.veh = a[5] & 32 ? 'run' : a[5] & 16 ? 'jeep' : m.tankT ? 'tank' : null; m.ride = !!(a[5] & 64); m.vp = m.tankT && num(a[14]) >= 0 ? clamp(num(a[14]), 0, 100) : null; m.upc = clamp(num(a[15]) | 0, 0, 262143); m.cust = clamp(num(a[17]) | 0, 0, 65535); if (Array.isArray(a[16])) m.sst = { k: Math.max(0, num(a[16][0])), tk: Math.max(0, num(a[16][1])), dd: Math.max(0, num(a[16][2])), rv: Math.max(0, num(a[16][3])) }; if (Array.isArray(a[16]) && a[16].length >= 8) m.rst = { k: Math.max(0, num(a[16][4])), tk: Math.max(0, num(a[16][5])), dd: Math.max(0, num(a[16][6])), rv: Math.max(0, num(a[16][7])) };
+  m.gear = clamp(num(a[13]) | 0, 0, 2047); m.ult = clamp(num(a[11]), 0, 100); m.look = clamp(num(a[12]) | 0, 0, 11); m.veh = a[5] & 32 ? 'run' : a[5] & 16 ? 'jeep' : m.tankT ? 'tank' : null; m.ride = !!(a[5] & 64); m.vp = m.tankT && num(a[14]) >= 0 ? clamp(num(a[14]), 0, 100) : null; m.upc = clamp(num(a[15]) | 0, 0, 16777215); m.cust = clamp(num(a[17]) | 0, 0, 65535); if (Array.isArray(a[16])) m.sst = { k: Math.max(0, num(a[16][0])), tk: Math.max(0, num(a[16][1])), dd: Math.max(0, num(a[16][2])), rv: Math.max(0, num(a[16][3])) }; if (Array.isArray(a[16]) && a[16].length >= 8) m.rst = { k: Math.max(0, num(a[16][4])), tk: Math.max(0, num(a[16][5])), dd: Math.max(0, num(a[16][6])), rv: Math.max(0, num(a[16][7])) };
   reviveRead(pr, m);
   // squadmates' dogs: keep each one and glide it toward where its owner says it is, so it doesn't jump between updates
   const pt = Array.isArray(a[10]) ? a[10].slice(0, 4).filter(Array.isArray).map(q => ({ t: q[0] === 1 ? 'gi' : 'dog', x: clamp(num(q[1]), 0, W), y: clamp(num(q[2]), -40, H), a: num(q[3]) / 100, st: num(q[4]) & 1, mv: num(q[5]) & 1, shots: num(q[6]) })) : [];

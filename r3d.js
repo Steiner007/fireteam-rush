@@ -1405,7 +1405,7 @@ function extraGuns(o, u, wp) {
 // gun pouches, armor pads and plates, grenades, knives, binoculars, shell belts, a radio, sleeve stripes, gold stars
 function upgradeLook(o, code) {
   if (o.upgCode === code || !o.torso) return; o.upgCode = code;
-  for (const k of ['upgG', 'upgL']) if (o[k] && o[k].parent) o[k].parent.remove(o[k]);
+  for (const k of ['upgG', 'upgL', 'upgA', 'upgR']) if (o[k] && o[k].parent) o[k].parent.remove(o[k]);
   const g = new THREE.Group(), lg = new THREE.Group(); o.torso.add(g); (o.legR || o.torso).add(lg); o.upgG = g; o.upgL = lg;
   const n = i => (code >> (i * 2)) & 3, [gun, tank, boom, melee, long, close, sup, gen, combo] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(n);
   const pouch = M('#4a4436', { roughness: .8 }), pad = M('#4a5038', { roughness: .6 }), olive = M('#5f6e36', { roughness: .6 }), steel = M('#9aa3ab', { metalness: .7, roughness: .3 }), leather = M('#4a3220', { roughness: .8 }), brass = M('#d8b040', { metalness: .7, roughness: .3 });
@@ -1426,6 +1426,15 @@ function upgradeLook(o, code) {
   if (sup >= 3) for (const sx of [-1, 1]) mesh(G.cyl, M('#8a8a80'), .06, .06, .18, .18 * sx, .3, -.42, g, false);
   for (let i = 0; i < gen; i++) { const c = pivot(g, -.47, .5 - i * .07, .02); c.rotation.y = Math.PI / 2; for (const sx of [-1, 1]) { const s = mesh(G.box, brass, .1, .025, .02, sx * .04, 0, 0, c, false); s.rotation.z = sx * .6; } }
   for (let i = 0; i < combo; i++) mesh(G.cyl, brass, .07, .07, .02, -.26 + i * .1, .5, .31, g, false).rotation.x = Math.PI / 2;
+  // Build 27: every upgrade you take adds a colored band on the left arm (up to 6), and a glow ring builds under your feet
+  const tot = (code >> 18) & 63; if (!tot) return;
+  const TC = ['#d8b040', '#6f9a3e', '#e0642e', '#b8c2cc', '#4f86d8', '#d8452e', '#f2ead2', '#a08a5a', '#ffd84a'], pres = [];
+  for (let i = 0; i < 9; i++) for (let k = 0; k < n(i); k++) pres.push(i);
+  if (o.armL) { const ag = new THREE.Group(); o.armL.add(ag); o.upgA = ag;
+    for (let i = 0; i < Math.min(6, tot); i++) { const c = TC[pres.length ? pres[i % pres.length] : 7]; const b = mesh(G.torus, M(c, { metalness: .4, roughness: .35, emissive: new THREE.Color(c).multiplyScalar(.3) }), .115, .115, .1, 0, -.1 - i * .085, 0, ag, false); b.rotation.x = Math.PI / 2; } }
+  if (tot >= 4 && o.root) { const rg = new THREE.Group(); o.root.add(rg); o.upgR = rg; const lv = tot >= 14 ? 3 : tot >= 9 ? 2 : 1, col = lv === 3 ? '#ffd84a' : lv === 2 ? '#7fd4ff' : '#9fe07a';
+    const mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .35 + lv * .12, depthWrite: false, side: THREE.DoubleSide });
+    for (let k = 0; k < lv; k++) { const r = new THREE.Mesh(G.ring, mat); r.rotation.x = -Math.PI / 2; r.position.y = .04 + k * .01; r.scale.setScalar(.72 + k * .16); rg.add(r); } }
 }
 // weather for each place: snow, rain, blowing sand, drifting seeds, ash and embers, dust
 const WX = { snow: { n: 170, c: '#ffffff', v: 2.2, drift: .9, s: .13, sy: 1 }, river: { n: 200, c: '#bcd6ef', v: 26, drift: 1.5, s: .9, sx: .035, sz: .035 }, beach: { n: 90, c: '#f2dcae', v: .5, drift: 3.5, s: .07, sy: 1 },
