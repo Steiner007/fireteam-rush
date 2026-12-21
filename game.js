@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 21.1 · Dec 20';
+const BUILD = 'Build 21.2 · Dec 20';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -4764,15 +4764,30 @@ async function bkRead(code) {
 async function openBackup() {
   audioOn();
   openOv(`<h2>Backup code</h2><p class="muted">Copy this code to move your progress to another phone or to the other version of the game. Your progress stays here too.</p>
-<textarea id="bkOut" readonly style="width:100%;height:84px;font-size:12px;border-radius:10px;padding:8px;background:#0006;color:#fff;border:1px solid #fff3">Making your code…</textarea>
-<button class="main" id="bkCopy" style="width:100%;margin-top:8px">Copy my code</button>
+<textarea id="bkOut" spellcheck="false" autocapitalize="off" autocorrect="off" style="width:100%;height:84px;font-size:16px;border-radius:10px;padding:8px;background:#0006;color:#fff;border:1px solid #fff3">Making your code…</textarea>
+<div class="two" style="margin-top:8px"><button class="main" id="bkCopy">Copy my code</button><button id="bkShare">Share code</button></div>
 <p class="muted" style="margin-top:16px">Restore from a code. This replaces the progress on this phone.</p>
-<textarea id="bkIn" placeholder="Paste a backup code here" style="width:100%;height:70px;font-size:12px;border-radius:10px;padding:8px;background:#0006;color:#fff;border:1px solid #fff3"></textarea>
+<textarea id="bkIn" placeholder="Paste a backup code here" style="width:100%;height:70px;font-size:16px;border-radius:10px;padding:8px;background:#0006;color:#fff;border:1px solid #fff3"></textarea>
 <button id="bkGo" style="width:100%;margin-top:8px">Restore</button>
 <p class="muted" id="bkMsg" style="min-height:20px"></p>
 <button class="ghost" id="bkClose" style="width:100%">Close</button>`);
   const code = await bkMake(); const out = $('#bkOut'); if (out) out.value = code;
-  $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Backup code copied', 1.6); } catch (e) { out.focus(); out.select(); toast('Press and hold the code to copy it', 2); } };
+  // iPhone and the claude.ai page can block the clipboard, so try the old copy command first (it must run right in the tap),
+  // then the clipboard, then leave the whole code selected so a long press can copy it.
+  const selAll = () => { out.value = code; out.focus(); out.setSelectionRange(0, code.length); out.select(); };
+  $('#bkCopy').onclick = () => {
+    selAll(); let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    if (ok) { toast('Backup code copied', 1.8); return; }
+    try { navigator.clipboard.writeText(code).then(() => toast('Backup code copied', 1.8), () => { selAll(); toast('The code is selected. Press and hold it, then tap Copy', 3.5); }); }
+    catch (e) { selAll(); toast('The code is selected. Press and hold it, then tap Copy', 3.5); }
+  };
+  $('#bkShare').onclick = () => {
+    if (navigator.share) navigator.share({ text: code }).catch(e => { if (!e || e.name !== 'AbortError') { selAll(); toast('Sharing is blocked here. Press and hold the code, then tap Copy', 3.5); } });
+    else { selAll(); toast('Sharing is blocked here. Press and hold the code, then tap Copy', 3.5); }
+  };
+  out.onfocus = () => setTimeout(() => out.setSelectionRange(0, code.length), 0);
+  out.oninput = () => { out.value = code; };
   $('#bkClose').onclick = () => closeOv();
   let armed = null;
   $('#bkGo').onclick = async () => {
