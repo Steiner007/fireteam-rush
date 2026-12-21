@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 28 · Dec 21';
+const BUILD = 'Build 29 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -1076,6 +1076,8 @@ function updateEnemies(dt) {
     const sight = los(S.rm, e.x, e.y, p.x, p.y);
     // dug-in defenders on the invasion field wait until you come close or shoot them
     if (e.hold) { if (e.hold === 9 ? ((sight && dp < 235) || e.hp < e.mhp || S.fightT > 80) : (dp < 260 || e.hp < e.mhp || (S.cap && S.cap.i >= e.hold - 1 && dp < 420))) e.hold = 0; else { if (sight && dp < 420) e.ang = toP; continue; } }
+    // Build 29: in Hold the Line nobody parks out at the edge; every foot soldier walks in to about 200 from you before using their own moves
+    if (S.run && S.run.hold && !d.boss && !d.fly && d.spd > 0 && e.t !== 'mule' && !e.st) { if (e.dug) { e.dug = 0; e.hid = 0; } if (dp > 200) { e.ang = steer(e, p.x, p.y, Math.max(d.spd, 42) * slow, dt); e.cd -= dt; continue; } }
     e.cd -= dt * slow * (e.elite ? 1.35 : 1); e.stT -= dt;
     // a straggler wedged behind cover hops over it and comes straight at you
     if (e.ghostT > 0) { e.ghostT -= dt; e.x += Math.cos(toP) * Math.max(d.spd, 45) * dt; e.y += Math.sin(toP) * Math.max(d.spd, 45) * dt; }
