@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 22.1 · Dec 20';
+const BUILD = 'Build 23 · Dec 20';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -384,7 +384,7 @@ function newPlayer(cls) {
   return { tankT: 0, cls, wp: myWeapon(), x: SPAWN.x, y: SPAWN.y, r: 11, hp, mhp: hp, picks: [], up: {}, aim: -Math.PI / 2, fireCd: .3, moving: false, iframe: 0, dn: false, shieldCd: 0, droneCd: 1, fragCd: 2, orbA: 0, shots: 0, walk: 0, orbHit: {}, healAcc: 0, pets: [], furyN: 0, lungeCd: 2, mortCd: 3, airCd: 6, thornHit: {} };
 }
 const wpOf = p => { const w = WEAPONS[p.wp] || WEAPONS[CLASSES[p.cls] ? CLASSES[p.cls].sig : 'garand'] || WEAPONS.garand; return p.ride && w.melee ? WEAPONS.carbine : w; };
-function pst(p) { return pstExtra(p, pst0(p)); }
+function pst(p) { return holdPst(p, pstExtra(p, pst0(p))); }
 function pst0(p) {
   const c = CLASSES[p.cls], u = p.up, w = wpOf(p), m = mstat(p), sq = S.net ? (m.sqAtk || 0) : 0;
   return {
@@ -462,6 +462,7 @@ function nearestEnemy(x, y, maxD, needLos, any) {
 
 // ---------- my player ----------
 function updateMe(dt) {
+  holdLocal(dt);
   const p = S.me; if (!p) return;
   const st = pst(p);
   p.iframe = Math.max(0, p.iframe - dt);
@@ -948,6 +949,7 @@ function planRoom() {
     return;
   }
   if (S.pr) return;
+  if (S.run.hold) { holdPlan(n); return; }
   if (S.drv) { drvPlan(n); return; }
   if (S.rm.house) { housePlan(n); return; }
   if (S.esc) { escPlan(n); return; }
@@ -1020,6 +1022,7 @@ function lobShell(x, y, tx, ty, r, delay) {
 function nearestPlayer(e) {
   let best = null, bd = 1e12;
   for (const p of playersAlive()) { const d = dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = p; } }
+  if (S.run && S.run.hold) for (const p of holdTargets()) { const d = dist2(p.x, p.y, e.x, e.y) * 1.15; if (d < bd) { bd = d; best = p; } }
   return best || { x: SPAWN.x, y: SPAWN.y };
 }
 // enemies that back away stay out of the corners
@@ -1660,7 +1663,7 @@ function render() {
   // door
   if (S.doorOpen) { g.fillStyle = '#0d1009'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); const a = .5 + .5 * Math.sin(S.time * 5); g.fillStyle = `rgba(255,214,90,${.25 + a * .35})`; g.beginPath(); g.moveTo(180, 8); g.lineTo(194, 26); g.lineTo(166, 26); g.fill(); g.fillRect(172, 26, 16, 10); }
   else { g.fillStyle = '#3b3f35'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); g.strokeStyle = '#ffcf3a'; g.lineWidth = 5; for (let x = DOOR_X0 - 10; x < DOOR_X1; x += 16) { g.beginPath(); g.moveTo(Math.max(DOOR_X0, x), 30 - Math.max(0, DOOR_X0 - x)); g.lineTo(Math.min(DOOR_X1, x + 14), 16 + Math.max(0, x + 14 - DOOR_X1)); g.stroke(); } g.fillStyle = '#2a2d26'; g.fillRect(DOOR_X0, 36, DOOR_X1 - DOOR_X0, 8); }
-  drawPrison(g);
+  drawPrison(g); holdDraw2D(g);
   // hazards
   for (const h of S.hz) {
     const k = clamp((S.time - h.t0) / (h.land - h.t0), 0, 1);
@@ -1705,6 +1708,7 @@ function render() {
 function overlay3D(g) {
   const T = (x, y, h) => window.R3D.toScreen(x, y, h, V);
   if (S.rm && S.rm.house) drawDark(g, T);
+  holdOverlay(g, T);
   // the supply truck's health, and charges being planted on the big guns
   if (S.esc && !S.esc.dead) { const E = S.esc, [sx, sy] = T(E.x, E.y, 4.6), w = 64, k = clamp(E.hp / E.mhp, 0, 1); g.fillStyle = '#000b'; g.fillRect(sx - w / 2 - 2, sy - 2, w + 4, 10); g.fillStyle = k > .35 ? '#6fc8ff' : '#ff5a3a'; g.fillRect(sx - w / 2, sy, w * k, 6); g.font = '800 12px "Barlow Condensed",sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000c'; const lb = E.done ? 'Delivered' : E.mv ? 'Supply truck' : 'Truck stopped: clear the road'; g.strokeText(lb, sx, sy - 5); g.fillStyle = '#fff'; g.fillText(lb, sx, sy - 5); }
   for (const e of S.en) if (e.t === 'arty' && !e.spawnT && (e.chg > 0 || e.bombT > 0)) { const [sx, sy] = T(e.x, e.y, 3), k = e.bombT > 0 ? 1 : e.chg / 2.2; g.lineWidth = 5; g.strokeStyle = '#000a'; g.beginPath(); g.arc(sx, sy, 20, 0, TAU); g.stroke(); g.strokeStyle = e.bombT > 0 ? '#ff5a3a' : '#ffd65a'; g.beginPath(); g.arc(sx, sy, 20, -Math.PI / 2, -Math.PI / 2 + TAU * k); g.stroke(); }
@@ -2006,9 +2010,9 @@ function startRun(o) {
 function showBrief(then) {
   const c = CHAPS[S.run.chap - 1], st = S.run.stage || 1;
   if (S.run.hold) {
-    if (S.net) { banner('Hold the Line' + (S.run.vet ? ' · Veteran' : ''), 'Endless waves at ' + c.name + '. A boss every 10th wave.'); then && then(); return; }
+    if (S.net) { banner('Hold the Line' + (S.run.vet ? ' · Veteran' : ''), 'Hold the hill with your squad. Spend war points between waves. A boss every 10th wave.'); then && then(); return; }
     S.paused = true; S.fade = .3;
-    openOv(`<p class="muted" style="margin:0">${c.name}${S.run.vet ? ' · Veteran' : ''}</p><h2 style="font-size:34px;color:var(--khaki)">Hold the Line</h2><p style="font-size:17px">The enemy keeps coming. Every wave is a little harder, with a boss every 10th wave. You pick an upgrade every 2 waves. How long can you hold?</p>${holdBoardHtml()}<div class="row"><button class="main" id="bBrief">Start</button></div>`);
+    openOv(`<p class="muted" style="margin:0">${c.name}${S.run.vet ? ' · Veteran' : ''}</p><h2 style="font-size:34px;color:var(--khaki)">Hold the Line</h2><p style="font-size:17px">The enemy keeps coming. Hold the hill with your squad. They fight beside you, and they can fall. Between waves, spend war points to train them, upgrade your gun and build defenses. Every wave is bigger, with a boss every 10th wave. How long can you hold?</p>${holdBoardHtml()}<div class="row"><button class="main" id="bBrief">Start</button></div>`);
     $('#bBrief').onclick = () => { closeOv(); S.paused = false; sfx('door'); then && then(); };
     if (S.bot) setTimeout(() => { const b = $('#bBrief'); if (b) b.click(); }, 120);
     return;
@@ -2048,6 +2052,7 @@ function advanceRoom(first) {
 function enterRoom() {
   setArena((window.ARENA && window.ARENA.n) || 1); modeArena();
   S.rm = genRoom(S.run.seed + (S.run.stage || 1) * 7919, S.run.chap, S.run.room);
+  if (S.run.hold) { holdInit(); S.rm = genHoldCamp(S.run.chap); S.rm.boss = S.run.room === 10; S.rm.room = S.run.room; S.hbReady = false; S.hbGo = false; if (UI.ov && document.querySelector('#hbGo')) closeOv(); }
   invSetup(); modeSetup();
   if (S.run.room === 1 || !S.sst) S.sst = { k: 0, tk: 0, dd: 0, rv: 0 };
   if (S.net && !S.run.hold) store.set('fr_sqsave', { t: Date.now(), cls: S.run.cls, chap: S.run.chap, stage: S.run.stage || 1, room: S.run.room, seed: S.run.seed, short: S.run.short, vet: S.run.vet, picks: S.me.picks.slice(), hp: S.me.hp, kills: S.run.kills, coins: S.run.coins || 0, xp: S.run.xp || 0, loot: 0 });
@@ -2077,12 +2082,13 @@ function onPhase(old, ph) {
     if (old === 'fight' && S.rm && S.rm.boss && !S.run.hold) { showMvp(); return; }
     setTimeout(maybePick, old === 'fight' ? 650 : 50);
   }
-  if (ph === 'door') { S.doorOpen = true; sfx('door'); if (old === 'pick') toast('Gate open. Move up!', 1.3); }
+  if (ph === 'door') { S.doorOpen = true; sfx('door'); if (S.run && S.run.hold) holdWaveDone(); else if (old === 'pick') toast('Gate open. Move up!', 1.3); }
   if (ph === 'fight') S.doorOpen = false;
   if (ph === 'over' || ph === 'win') { sfx(ph === 'win' ? 'win' : 'lose'); setTimeout(() => showEnd(ph === 'win'), ph === 'win' ? 1800 : 900); }
 }
 // authority (solo or host) logic each frame
 function authorityStep(dt) {
+  holdTick(dt);
   if (S.phase === 'fight') {
     updateSpawns(dt); updateFlow(dt); updateEnemies(dt); invTick(dt); paraTick(); modeTick(dt);
     if (!S.spawnQ.length && !S.wave2 && !S.en.length && !(S.cap && !S.cap.done) && !modeBlocksClear()) {
@@ -2097,7 +2103,7 @@ function authorityStep(dt) {
     const waiting = netPicksWaiting();
     if (S.myPk >= S.pk && !waiting) setPhase(S.roomCleared ? 'door' : 'fight');
   } else if (S.phase === 'door') {
-    if (S.run.hold) { advanceRoom(); return; }
+    if (S.run.hold) { if (holdPrepDone()) { closeOv(); advanceRoom(); } return; }
     const inDoor = playersAlive().some(p => p.y < 26 && p.x > DOOR_X0 && p.x < DOOR_X1);
     if (inDoor) advanceRoom();
   }
@@ -2378,6 +2384,7 @@ function netPres() {
       let eb = S.eb.slice(-80);
       const pack = l => l.flatMap(b => [b.id, r1(b.x), r1(b.y), r1(b.vx), r1(b.vy), b.k]);
       base.eb = pack(eb);
+      { const hb = holdPres(); if (hb) base.hb = hb; }
       while (JSON.stringify(base).length > 3900 && eb.length) { eb = eb.slice(Math.ceil(eb.length * .15)); base.eb = pack(eb); }
       while (JSON.stringify(base).length > 3900 && base.en.length) base.en = base.en.slice(0, base.en.length - 8);
     }
@@ -2388,6 +2395,7 @@ function netPres() {
     base.dm = { r: S.rid, h };
     base.sl = Object.keys(S.slows).filter(id => S.slows[id] > S.time).map(Number).slice(0, 30);
     base.pk = S.myPk;
+    if (S.run.hold) { if (S.hbReq && S.hbReq.length) base.hq = S.hbReq; if (S.hbReady && S.phase === 'door') base.hr = 1; }
     if (S.ultReq) { base.ur = S.ultReq; base.ut = S.ultType; }
   }
   return base;
@@ -2520,6 +2528,7 @@ function hostReadGuest(peer, pr) {
   const m = readMate(peer, pr, false);
   if (!m.inGame) return;
   if (pr.ur && pr.ur !== m.urSeen) { m.urSeen = pr.ur; if (ultReady()) barrage(pr.ut); }
+  holdReadGuest(m, pr);
   const dm = pr.dm;
   if (dm && dm.r === S.rid && dm.h && typeof dm.h === 'object') {
     if (m.dmRid !== S.rid) { m.dmRid = S.rid; m.dmPrev = {}; }
@@ -2567,6 +2576,7 @@ function guestReadHost(peer, pr) {
     if (room === 1 && S.run.stage === 1) showBrief();
   }
   if (!S.rm) return;
+  if (pr.hb) holdReadHost(pr.hb);
   S.roomCleared = !!cleared;
   if (typeof pk === 'number' && pk > S.pk) S.pk = pk;
   if (PH[phI]) setPhase(PH[phI]);
@@ -5024,3 +5034,296 @@ function bossSig(e, p, toP, dt) {
 // called every frame for each boss on the host, after its own attacks
 function bossSigTick(e, dt) { if (e.hidT && S.time > e.hidT) { e.hid = 0; e.hidT = 0; } }
 const bossArmor = e => (e.armT && S.time < e.armT ? .25 : 1);
+// ===== Build 23: Hold the Line is a full war. One hilltop camp that never changes, an AI squad that
+// fights beside you, takes hits and can die, endless waves that grow, and a war chest between waves to
+// train your squad, upgrade your own gun and build defenses. The squad leader's phone runs the squad and
+// the defenses and sends them to everyone; each phone spends its own war points. =====
+const HB_NAMES = ['Pvt. Miller', 'Pvt. Ortiz', 'Cpl. Kowalski', 'Pvt. Brooks', 'Pvt. Haney', 'Sgt. Dukes', 'Pvt. Reyes', 'Pvt. Novak'];
+const HB_DEF_T = ['mg', 'wall', 'wire', 'mine'];
+const holdOn = () => !!(S.run && S.run.hold);
+const holdWave = () => S.run ? ((S.run.stage || 1) - 1) * 10 + S.run.room : 0;
+// fixed spots, worked out from the arena so every phone agrees
+function hbSpots() {
+  const cy = H - 150;
+  return {
+    post: [[-55, -40], [55, -40], [-125, -15], [125, -15], [-185, 25], [185, 25]].map(([dx, dy]) => ({ x: CXA + dx * (W > 380 ? 1.1 : .9), y: cy + dy })),
+    mg: [[-80, -150], [80, -150], [-170, -95], [170, -95]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 30, W - WALL - 30), y: cy + dy })),
+    wall: [[-45, -205], [45, -205], [-135, -175], [135, -175], [-215, -130], [215, -130]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 35, W - WALL - 35), y: cy + dy })),
+    wire: [[0, -290], [-130, -270], [130, -270], [0, -360]].map(([dx, dy]) => ({ x: CXA + dx, y: cy + dy, w: 110, h: 26 })),
+    mine: [[-60, -330], [60, -330], [-170, -320], [170, -320], [0, -420], [-110, -410], [110, -410], [-200, -400], [200, -400], [0, -250]].map(([dx, dy]) => ({ x: clamp(CXA + dx, WALL + 20, W - WALL - 20), y: Math.max(DOOR_Y + 80, cy + dy) }))
+  };
+}
+// the camp: a ring of sandbags around the bottom of the hill, a few supply crates, open ground up top
+function genHoldCamp(chap) {
+  const rm = { seed: 777, chap, room: 1, g: 9999, boss: false, obs: [], cells: [], hold: 1, ver: 0 };
+  const cy = H - 150;
+  for (let i = 0; i < 13; i++) {
+    const a = Math.PI + .2 + i * (Math.PI - .4) / 12; if (i === 6 || i === 3 || i === 9) continue;
+    const x = CXA + Math.cos(a) * Math.min(W / 2 - 40, 230), y = cy + 20 + Math.sin(a) * 120;
+    rm.obs.push({ x: Math.round(x - 15), y: Math.round(y - 15), w: 30, h: 30, k: 1 });
+  }
+  for (const [dx, dy] of [[-30, 40], [30, 40], [-95, 55], [95, 55]]) rm.obs.push({ x: Math.round(CXA + dx - 12), y: Math.round(cy + dy - 12), w: 24, h: 24, k: 2 });
+  hbWallsInto(rm);
+  buildNav(rm);
+  return rm;
+}
+function hbWallsInto(rm) {
+  rm.obs = rm.obs.filter(o => !o.hbw);
+  const sp = hbSpots();
+  for (const d of S.defs || []) if (d.t === 'wall' && sp.wall[d.slot]) { const s = sp.wall[d.slot]; rm.obs.push({ x: Math.round(s.x - 30), y: Math.round(s.y - 12), w: 60, h: 24, k: 1, hbw: 1 }); }
+}
+function hbRebuildWalls() { if (!S.rm || !S.rm.hold) return; hbWallsInto(S.rm); buildNav(S.rm); S.rm.ver = (S.rm.ver || 0) + 1; S.flowAll = bfs(S.rm, [navCell(SPAWN.x, SPAWN.y)]); S.botPath = bfs(S.rm, [navCell(CXA, 30)]); }
+// a fresh war: three riflemen, no defenses, an empty war chest
+function holdInit() {
+  if (!holdOn() || S.hbRun === S.run) return;
+  S.hbRun = S.run; S.defs = []; S.hbPts = 40; S.hbLv = 0; S.hbReq = []; S.hbSeq = 0; S.hbDefV = 0;
+  S.allies = [];
+  for (let i = 0; i < 3; i++) hbRecruit(true);
+}
+function hbRecruit(free) {
+  const sp = hbSpots(), used = new Set(S.allies.filter(a => !a.dead).map(a => a.slot));
+  const dead = S.allies.find(a => a.dead); let slot = -1;
+  for (let i = 0; i < sp.post.length; i++) if (!used.has(i)) { slot = i; break; }
+  if (slot < 0) return false;
+  const lv = S.hbLv || 0, mhp = Math.round((120 + 14 * (S.run.chap - 1)) * (1 + .25 * lv)), p = sp.post[slot];
+  const a = { id: dead ? dead.id : (S.allies.length ? Math.max(...S.allies.map(x => x.id)) + 1 : 0), slot, x: p.x, y: p.y, hp: mhp, mhp, cd: R() * .5, aim: -Math.PI / 2, dead: false, shots: 0, moving: false, cls: ['rifle', 'mg', 'rifle', 'scout', 'rifle', 'medic'][slot % 6] };
+  a.name = HB_NAMES[a.id % HB_NAMES.length];
+  if (dead) S.allies[S.allies.indexOf(dead)] = a; else S.allies.push(a);
+  if (!free) toast(a.name + ' joins the squad', 1.4);
+  return true;
+}
+// enemies go after squadmates and defenses too
+function holdTargets() {
+  const out = [];
+  if (!holdOn()) return out;
+  for (const a of S.allies || []) if (!a.dead) out.push(a);
+  for (const d of S.defs || []) if (d.t === 'mg' && d.hp > 0) out.push(d);
+  return out;
+}
+const hbAllyDmg = () => (8.5 + 1.5 * (S.run.chap - 1)) * (1 + .25 * (S.hbLv || 0)) * (1 + .03 * holdWave());
+// the host: the squad, the MG nests, wire and mines, every frame of a wave
+function holdTick(dt) {
+  if (!holdOn() || !S.allies) return;
+  const fight = S.phase === 'fight', sp = hbSpots();
+  for (const a of S.allies) {
+    if (a.dead) continue;
+    const post = sp.post[a.slot] || { x: a.x, y: a.y };
+    const tgt = fight ? nearestEnemy(a.x, a.y, 340, true) : null;
+    // keep to your post, step back if something gets too close
+    let gx = post.x, gy = post.y;
+    if (tgt && dist2(tgt.x, tgt.y, a.x, a.y) < 70 * 70) { const k = Math.atan2(a.y - tgt.y, a.x - tgt.x); gx = a.x + Math.cos(k) * 40; gy = a.y + Math.sin(k) * 40; }
+    const dx = gx - a.x, dy = gy - a.y, d = Math.hypot(dx, dy);
+    a.moving = d > 6; if (a.moving) { const s = Math.min(d, 85 * dt); a.x += dx / d * s; a.y += dy / d * s; collideCircle(S.rm, a, 10, false, false); }
+    if (tgt) {
+      const ta = Math.atan2(tgt.y - a.y, tgt.x - a.x); a.aim += angDiff(a.aim, ta) * Math.min(1, dt * 10);
+      a.cd -= dt;
+      if (a.cd <= 0 && Math.abs(angDiff(a.aim, ta)) < .3) {
+        a.cd = (a.cls === 'mg' ? .22 : .5) / (1 + .1 * (S.hbLv || 0)); a.shots++;
+        const sa = a.aim + rnd(-.06, .06);
+        addPB({ x: a.x + Math.cos(sa) * 12, y: a.y + Math.sin(sa) * 12, vx: Math.cos(sa) * 480, vy: Math.sin(sa) * 480, life: .8, dmg: hbAllyDmg() * (a.cls === 'mg' ? .55 : 1), r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: a });
+      }
+    } else a.aim += angDiff(a.aim, -Math.PI / 2) * Math.min(1, dt * 2);
+    if (a.cls === 'medic' && fight) for (const b of S.allies) if (!b.dead && b !== a && dist2(a.x, a.y, b.x, b.y) < 120 * 120) b.hp = Math.min(b.mhp, b.hp + 2.5 * dt);
+  }
+  for (const d of S.defs) {
+    if (d.t === 'mg' && d.hp > 0) {
+      const s = sp.mg[d.slot]; if (!s) continue; d.x = s.x; d.y = s.y;
+      const tgt = fight ? nearestEnemy(d.x, d.y, 380, true) : null;
+      if (tgt) {
+        const ta = Math.atan2(tgt.y - d.y, tgt.x - d.x); d.aim = (d.aim == null ? -Math.PI / 2 : d.aim) + angDiff(d.aim == null ? -Math.PI / 2 : d.aim, ta) * Math.min(1, dt * 8);
+        d.cd = (d.cd || 0) - dt;
+        if (d.cd <= 0) { d.cd = .15; d.shots = (d.shots || 0) + 1; const sa = d.aim + rnd(-.08, .08); addPB({ x: d.x + Math.cos(sa) * 18, y: d.y + Math.sin(sa) * 18, vx: Math.cos(sa) * 520, vy: Math.sin(sa) * 520, life: .8, dmg: hbAllyDmg() * .5, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: d }); }
+      }
+    }
+  }
+  if (!fight) return;
+  // wire slows and cuts whoever walks through it; mines go off under the first enemy to step on them
+  for (const d of S.defs) {
+    if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; for (const e of S.en) if (!e.spawnT && !EN[e.t].fly && Math.abs(e.x - s.x) < s.w / 2 + e.r && Math.abs(e.y - s.y) < s.h / 2 + e.r) { e.slowT = Math.max(e.slowT || 0, .35); e.wireT = (e.wireT || 0) + dt; if (e.wireT > .5) { e.wireT = 0; hitEnemy(e, 6 * (1 + .1 * holdWave()), { x: s.x, y: s.y }); } } }
+    else if (d.t === 'mine' && d.hp > 0) { const s = sp.mine[d.slot]; if (!s) continue; const e = S.en.find(e => !e.spawnT && !EN[e.t].fly && dist2(e.x, e.y, s.x, s.y) < (e.r + 14) ** 2); if (e) { d.hp = 0; boom(s.x, s.y, 70); S.shake = Math.max(S.shake, 6); sfx('boom'); for (const x of S.en.slice()) if (!x.spawnT && dist2(x.x, x.y, s.x, s.y) < 75 * 75) hitEnemy(x, 55 * (1 + .08 * holdWave()), { x: s.x, y: s.y }); } }
+  }
+  if (S.defs.some(d => d.t === 'mine' && d.hp <= 0)) { S.defs = S.defs.filter(d => !(d.t === 'mine' && d.hp <= 0)); S.hbDefV++; }
+  // incoming fire and enemies in close hurt squadmates and nests
+  const ds = S.run.dmgS || 1;
+  for (const t of holdTargets()) {
+    const r = t.t === 'mg' ? 18 : 10;
+    for (const b of S.eb) if (!b.gone && dist2(b.x, b.y, t.x, t.y) < (r + (EB_KIND[b.k] ? EB_KIND[b.k].r : 4)) ** 2) { b.gone = true; t.hp -= (EB_KIND[b.k] ? EB_KIND[b.k].dmg : 10) * ds * .7; spark(b.x, b.y, '#ffb12b'); }
+    for (const e of S.en) if (!e.spawnT && !EN[e.t].fly && dist2(e.x, e.y, t.x, t.y) < (e.r + r + 4) ** 2) t.hp -= EN[e.t].touch * ds * dt * .9;
+    for (const h of S.hz) if (!h.hbDone && S.time >= h.land && dist2(h.x, h.y, t.x, t.y) < (h.r + r) ** 2) t.hp -= 30 * ds;
+    if (t.hp <= 0) {
+      t.hp = 0; burst(t.x, t.y, '#888', 18);
+      if (t.t === 'mg') { boom(t.x, t.y, 40); toast('An MG nest was knocked out', 1.6); S.defs = S.defs.filter(d => d !== t); S.hbDefV++; }
+      else { t.dead = true; toast(t.name + ' is down!', 1.8); sfx('hurt'); }
+    }
+  }
+  for (const h of S.hz) if (S.time >= h.land) h.hbDone = true;
+}
+// ---------- the war chest between waves ----------
+const HB_SHOP = [
+  { id: 'recruit', sec: 'Squad', n: 'Recruit a soldier', d: 'Fills an empty post or replaces a fallen soldier. Up to 6.', c: () => 45 + 10 * (S.allies || []).filter(a => !a.dead).length, team: 1, ok: () => (S.allies || []).filter(a => !a.dead).length < 6 },
+  { id: 'train', sec: 'Squad', n: 'Train the squad', d: 'Squad gets 25% more health and damage, and shoots faster.', c: () => 70 + 45 * (S.hbLv || 0), team: 1, ok: () => (S.hbLv || 0) < 8 },
+  { id: 'medkit', sec: 'Squad', n: 'Patch up the squad', d: 'Every soldier and nest back to full health.', c: () => 25, team: 1, ok: () => (S.allies || []).some(a => !a.dead && a.hp < a.mhp) || (S.defs || []).some(d => d.t === 'mg' && d.hp < d.mhp) },
+  { id: 'gdmg', sec: 'Your gun', n: 'Heavier rounds', d: 'Your gun hits 15% harder.', c: () => 40 + 30 * (S.me.hbDmg || 0), ok: () => (S.me.hbDmg || 0) < 10 },
+  { id: 'grate', sec: 'Your gun', n: 'Faster trigger', d: 'Your gun fires 10% faster.', c: () => 40 + 30 * (S.me.hbRate || 0), ok: () => (S.me.hbRate || 0) < 10 },
+  { id: 'ghp', sec: 'Your gun', n: 'Flak vest', d: '25 more max health, and patched up.', c: () => 35 + 20 * (S.me.hbHp || 0), ok: () => (S.me.hbHp || 0) < 10 },
+  { id: 'mg', sec: 'Defenses', n: 'MG nest', d: 'A machine gun that fires on its own. Can be knocked out.', c: () => 90, team: 1, ok: () => hbFree('mg') >= 0 },
+  { id: 'wall', sec: 'Defenses', n: 'Sandbag wall', d: 'Blocks bullets and slows the rush up the hill.', c: () => 35, team: 1, ok: () => hbFree('wall') >= 0 },
+  { id: 'wire', sec: 'Defenses', n: 'Barbed wire', d: 'Slows and cuts anyone who walks through it.', c: () => 45, team: 1, ok: () => hbFree('wire') >= 0 },
+  { id: 'mine', sec: 'Defenses', n: 'Mines', d: 'Two mines in the field. Each goes off once.', c: () => 40, team: 1, ok: () => hbFree('mine') >= 0 }
+];
+function hbFree(t) { const sp = hbSpots()[t], used = new Set((S.defs || []).filter(d => d.t === t).map(d => d.slot)); for (let i = 0; i < sp.length; i++) if (!used.has(i)) return i; return -1; }
+// buying: the squad leader (or a solo player) applies team buys right away; a squadmate's team buy is sent to the leader
+function hbBuy(id) {
+  const it = HB_SHOP.find(x => x.id === id); if (!it || !it.ok()) return false;
+  const cost = it.c(); if ((S.hbPts || 0) < cost) { toast('Not enough war points', 1.2); return false; }
+  S.hbPts -= cost; sfx('pick');
+  if (it.team && S.net === 'guest') { S.hbSeq = (S.hbSeq || 0) + 1; S.hbReq = [...(S.hbReq || []), [S.hbSeq, id]].slice(-6); toast('Sent to your squad leader', 1.2); netPub(true); return true; }
+  hbApply(id, S.me);
+  return true;
+}
+function hbApply(id, who) {
+  const p = S.me;
+  if (id === 'recruit') hbRecruit();
+  else if (id === 'train') { S.hbLv = (S.hbLv || 0) + 1; for (const a of S.allies) if (!a.dead) { const k = a.hp / a.mhp; a.mhp = Math.round((120 + 14 * (S.run.chap - 1)) * (1 + .25 * S.hbLv)); a.hp = Math.round(a.mhp * Math.max(k, .5)); } toast('Squad trained: level ' + S.hbLv, 1.4); }
+  else if (id === 'medkit') { for (const a of S.allies) if (!a.dead) a.hp = a.mhp; for (const d of S.defs) if (d.t === 'mg') d.hp = d.mhp; toast('Squad patched up', 1.2); }
+  else if (id === 'gdmg') { p.hbDmg = (p.hbDmg || 0) + 1; }
+  else if (id === 'grate') { p.hbRate = (p.hbRate || 0) + 1; }
+  else if (id === 'ghp') { p.hbHp = (p.hbHp || 0) + 1; p.mhp += 25; p.hp = p.mhp; }
+  else if (id === 'mine') { for (let k = 0; k < 2; k++) { const s = hbFree('mine'); if (s >= 0) S.defs.push({ t: 'mine', slot: s, hp: 1, mhp: 1 }); } S.hbDefV++; }
+  else if (HB_DEF_T.includes(id)) {
+    const s = hbFree(id); if (s < 0) return;
+    const mhp = id === 'mg' ? Math.round(260 * (1 + .1 * holdWave())) : 1;
+    S.defs.push({ t: id, slot: s, hp: mhp, mhp, aim: -Math.PI / 2 }); S.hbDefV++;
+    if (id === 'wall') hbRebuildWalls();
+  }
+}
+// your own gun upgrades from the war chest
+function holdPst(p, st) {
+  if (!holdOn() || !p || p !== S.me) return st;
+  if (p.hbDmg) st.dmg *= 1 + .15 * p.hbDmg;
+  if (p.hbRate) st.rate *= 1 + .1 * p.hbRate;
+  return st;
+}
+// a wave is cleared: war points for everyone, then the war chest opens
+function holdWaveDone() {
+  const w = holdWave(), add = 35 + 8 * w + (S.rm && S.rm.boss ? 60 : 0);
+  S.hbPts = (S.hbPts || 0) + add;
+  S.hbReady = false; S.hbGo = false; S.hbPrepT0 = S.time;
+  // fallen soldiers stay down until you recruit a replacement
+  setTimeout(() => holdShop(), 500);
+  toast('Wave ' + w + ' held! +' + add + ' war points', 2);
+}
+const HB_PREP = 30;
+function holdShop() {
+  if (!holdOn() || S.phase !== 'door' || UI.ov) return;
+  const alive = (S.allies || []).filter(a => !a.dead).length, fallen = (S.allies || []).filter(a => a.dead).length;
+  const lead = S.net !== 'guest';
+  const row = it => { const c = it.c(), ok = it.ok(), can = ok && (S.hbPts || 0) >= c; return `<button class="hbi${can ? '' : ' off'}" data-hb="${it.id}"><span><b>${it.n}</b><small>${it.d}${it.team && S.net === 'guest' ? ' Sent to your squad leader.' : ''}</small></span><em>${ok ? c : (it.sec === 'Your gun' || it.id === 'train' ? 'Max' : 'Full')}</em></button>`; };
+  const secs = ['Squad', 'Your gun', 'Defenses'].map(s => `<h3 class="hbs">${s}</h3>` + HB_SHOP.filter(i => i.sec === s).map(row).join('')).join('');
+  openOv(`<h2>War chest</h2><p class="muted" style="margin:2px 0 8px">Wave ${holdWave()} held. Next up: wave ${holdWave() + 1}${S.net ? ` · starts in <span id="hbT">${HB_PREP}</span>s` : ''}</p>
+<div class="hbtop"><span>War points <b id="hbP">${S.hbPts || 0}</b></span><span>Squad ${alive}/6${fallen ? ` · ${fallen} down` : ''} · Level ${S.hbLv || 0}</span></div>
+<button class="main" id="hbGo" style="width:100%;margin-top:10px">${lead ? 'Start the next wave' : 'Ready'}</button>
+<div class="hbl">${secs}</div>`);
+  document.querySelectorAll('[data-hb]').forEach(b => b.onclick = () => { if (hbBuy(b.dataset.hb)) { closeOv(); holdShop(); } });
+  $('#hbGo').onclick = () => { closeOv(); if (lead) S.hbGo = true; else { S.hbReady = true; netPub(true); toast('Ready. Waiting on your squad leader', 1.6); } };
+}
+// the squad leader decides when the next wave comes: when they tap start, when everyone is ready, or after a short wait
+function holdPrepDone() {
+  if (S.bot) { hbBotShop(); return true; }
+  if (S.hbGo) return true;
+  if (!S.net) return false;
+  const t = S.time - (S.hbPrepT0 || S.time);
+  if (t > HB_PREP) return true;
+  return false;
+}
+function hbBotShop() { for (let k = 0; k < 6; k++) { const ok = HB_SHOP.filter(i => i.ok() && i.c() <= (S.hbPts || 0)); if (!ok.length) break; hbBuy(ok[Math.floor(R() * ok.length)].id); } closeOv(); }
+// waves: the enemy comes over the top of the hill and around the sides, more of them every wave
+function holdPlan(n) {
+  const w = holdWave(), lvl = Math.min(22, 2 + Math.floor(w * .8) + (S.run.chap - 1));
+  const pool = ['grunt', 'grunt', 'grunt', 'rusher', 'gunner', 'smgE', 'officer', 'sniper', 'mortar', 'shield', 'pyro', 'heavy', 'medicE', 'sapper', 'rkt', 'dogh', 'mtn', 'radio'].filter(t => EN[t] && (EN[t].from || 0) <= lvl + 2);
+  const count = Math.round((5 + w * 1.4) * (1 + .5 * (n - 1)) * vetK('budget'));
+  for (let i = 0; i < count; i++) {
+    const side = R(); let x, y;
+    if (side < .6) { x = rnd(WALL + 30, W - WALL - 30); y = DOOR_Y + rnd(10, 60); }
+    else { x = side < .8 ? WALL + 22 : W - WALL - 22; y = rnd(DOOR_Y + 40, H * .55); }
+    S.spawnQ.push({ t: .8 + i * Math.max(.45, 1.6 - w * .03) + rnd(0, .4), type: pool[Math.floor(R() * pool.length)], x, y });
+  }
+  // armor joins in from wave 5
+  const nv = w >= 5 ? Math.floor((w - 1) / 5) : 0;
+  for (let i = 0; i < Math.min(4, nv); i++) S.spawnQ.push({ t: 4 + i * 6, type: ['acar', 'htrack', 'panzer', 'tankette'].filter(t => EN[t])[Math.min(3, Math.floor(w / 12))] || 'acar', x: rnd(WALL + 60, W - WALL - 60), y: DOOR_Y + 30 });
+}
+// ---------- network: the leader sends the squad and defenses; squadmates send their team buys ----------
+function holdPres() {
+  if (!holdOn() || !S.allies) return null;
+  const a = [], d = [];
+  for (const x of S.allies) a.push(x.id, Math.round(x.x), Math.round(x.y), x.dead ? -1 : Math.round(100 * x.hp / x.mhp), ((Math.round(x.aim * 57.3) % 360) + 360) % 360, x.shots % 1000, ['rifle', 'mg', 'scout', 'medic'].indexOf(x.cls), x.moving ? 1 : 0);
+  for (const x of S.defs) d.push(HB_DEF_T.indexOf(x.t), x.slot, x.t === 'mg' ? Math.round(100 * x.hp / x.mhp) : x.hp > 0 ? 100 : 0, ((Math.round((x.aim || 0) * 57.3) % 360) + 360) % 360, (x.shots || 0) % 1000);
+  return { a, d, l: S.hbLv || 0 };
+}
+function holdReadHost(hb) {
+  if (!holdOn() || !hb || typeof hb !== 'object') return;
+  const sp = hbSpots();
+  if (Array.isArray(hb.a)) {
+    const old = new Map((S.allies || []).map(x => [x.id, x])), list = [];
+    for (let i = 0; i + 7 < hb.a.length + 0; i += 8) {
+      const id = hb.a[i] | 0, o = old.get(id) || { id, name: HB_NAMES[id % HB_NAMES.length], shots: 0 };
+      o.tx = +hb.a[i + 1] || 0; o.ty = +hb.a[i + 2] || 0; if (o.x == null) { o.x = o.tx; o.y = o.ty; }
+      o.dead = hb.a[i + 3] < 0; o.mhp = 100; o.hp = o.dead ? 0 : clamp(+hb.a[i + 3] || 0, 0, 100); o.aim = (+hb.a[i + 4] || 0) / 57.3;
+      const sh = hb.a[i + 5] | 0; if (o.shots != null && sh !== o.shots % 1000 && !o.dead) hbGhostShot(o); o.shots = sh;
+      o.cls = ['rifle', 'mg', 'scout', 'medic'][hb.a[i + 6]] || 'rifle'; o.moving = !!hb.a[i + 7];
+      list.push(o);
+    }
+    S.allies = list;
+  }
+  if (Array.isArray(hb.d)) {
+    const list = [], old = new Map((S.defs || []).map(x => [x.t + x.slot, x]));
+    for (let i = 0; i + 4 < hb.d.length + 0; i += 5) {
+      const t = HB_DEF_T[hb.d[i]]; if (!t) continue;
+      const slot = hb.d[i + 1] | 0, o = old.get(t + slot) || { t, slot, shots: 0 };
+      o.hp = clamp(+hb.d[i + 2] || 0, 0, 100); o.mhp = 100; o.aim = (+hb.d[i + 3] || 0) / 57.3;
+      const s = sp[t] && sp[t][slot]; if (s) { o.x = s.x; o.y = s.y; }
+      const sh = hb.d[i + 4] | 0; if (t === 'mg' && o.shots != null && sh !== o.shots % 1000) hbGhostShot(o); o.shots = sh;
+      list.push(o);
+    }
+    const wallsBefore = (S.defs || []).filter(x => x.t === 'wall').map(x => x.slot).sort().join(','), wallsNow = list.filter(x => x.t === 'wall').map(x => x.slot).sort().join(',');
+    S.defs = list;
+    if (wallsBefore !== wallsNow) hbRebuildWalls();
+  }
+  S.hbLv = hb.l | 0;
+}
+// a squadmate's phone shows the squad's shots, for looks only
+function hbGhostShot(o) { const t = nearestEnemy(o.x, o.y, 380, false); if (!t) return; const a = Math.atan2(t.y - o.y, t.x - o.x); addPB({ x: o.x, y: o.y, vx: Math.cos(a) * 480, vy: Math.sin(a) * 480, life: .7, dmg: 0, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: false }); }
+// smooth the squad on squadmates' phones
+function holdLocal(dt) {
+  if (!holdOn()) return;
+  const el = document.getElementById('hbT'); if (el && S.hbPrepT0 != null) el.textContent = Math.max(0, Math.ceil(HB_PREP - (S.time - S.hbPrepT0)));
+  if (S.net !== 'guest' || !S.allies) return;
+  for (const a of S.allies) if (a.tx != null) { a.x += (a.tx - a.x) * Math.min(1, dt * 8); a.y += (a.ty - a.y) * Math.min(1, dt * 8); }
+}
+function holdReadGuest(m, pr) {
+  if (!holdOn()) return;
+  m.hbReady = !!pr.hr;
+  if (Array.isArray(pr.hq)) for (const q of pr.hq.slice(-6)) { if (!Array.isArray(q)) continue; const seq = q[0] | 0, id = String(q[1] || ''); if (seq > (m.hqSeen || 0)) { m.hqSeen = seq; const it = HB_SHOP.find(x => x.id === id); if (it && it.team && it.ok()) { hbApply(id); toast((m.name || 'Your squadmate') + ' bought ' + it.n.toLowerCase(), 1.6); } } }
+}
+// health bars over the squad and the nests
+function holdOverlay(g, T) {
+  if (!holdOn() || !S.allies) return;
+  g.textAlign = 'center'; g.font = '700 11px "Barlow Condensed",sans-serif';
+  for (const a of S.allies) {
+    if (a.dead) continue;
+    const [sx, sy] = T(a.x, a.y, 5), w = 30, k = clamp(a.hp / a.mhp, 0, 1);
+    g.fillStyle = '#000a'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 6); g.fillStyle = k > .35 ? '#7fd4ff' : '#ff5a3a'; g.fillRect(sx - w / 2, sy, w * k, 4);
+  }
+  for (const d of S.defs || []) if (d.t === 'mg' && d.x != null) { const [sx, sy] = T(d.x, d.y, 3.4), w = 34, k = clamp(d.hp / d.mhp, 0, 1); g.fillStyle = '#000a'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 6); g.fillStyle = '#ffd36b'; g.fillRect(sx - w / 2, sy, w * k, 4); }
+}
+// 2D view (phones without 3D)
+function holdDraw2D(g) {
+  if (!holdOn() || !S.allies) return;
+  const sp = hbSpots();
+  for (const d of S.defs || []) {
+    if (d.t === 'wire') { const s = sp.wire[d.slot]; if (!s) continue; g.strokeStyle = '#6b6b6b'; g.lineWidth = 2; for (let x = s.x - s.w / 2; x < s.x + s.w / 2; x += 10) { g.beginPath(); g.moveTo(x, s.y - s.h / 2); g.lineTo(x + 10, s.y + s.h / 2); g.moveTo(x + 10, s.y - s.h / 2); g.lineTo(x, s.y + s.h / 2); g.stroke(); } }
+    else if (d.t === 'mine' && d.hp > 0) { const s = sp.mine[d.slot]; if (!s) continue; g.fillStyle = '#3d3d36'; g.beginPath(); g.arc(s.x, s.y, 7, 0, TAU); g.fill(); }
+    else if (d.t === 'mg') { const s = sp.mg[d.slot]; if (!s) continue; g.fillStyle = '#b39a62'; g.beginPath(); g.arc(s.x, s.y, 16, 0, TAU); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 4; g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(s.x + Math.cos(d.aim || 0) * 22, s.y + Math.sin(d.aim || 0) * 22); g.stroke(); }
+  }
+  for (const a of S.allies) { if (a.dead) continue; drawSoldier(g, a.x, a.y, a.aim, a.cls, {}); }
+}
