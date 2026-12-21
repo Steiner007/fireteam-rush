@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 27 · Dec 21';
+const BUILD = 'Build 28 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -1982,20 +1982,20 @@ function renderChaps(el) {
 // soldier types grouped into tabs so the page stays tidy
 const CLS_TABS = ['All', 'Assault', 'Support', 'Specialist', 'Silly'];
 function renderClsGrid() {
-  UI.clsTab = UI.clsTab || 'All';
+  UI.clsTab = UI.clsTab || 'All'; if (UI.viewLock) { UI.viewLock = null; showClsInfo(); }
   $('#ctabs').innerHTML = CLS_TABS.map(t => `<button class="${t === UI.clsTab ? 'sel' : ''}" data-t="${t}">${t}</button>`).join('');
   document.querySelectorAll('#ctabs button').forEach(b => b.onclick = () => { UI.clsTab = b.dataset.t; renderClsGrid(); });
   const list = ALL_CLS.filter(id => UI.clsTab === 'All' || (CLASSES[id].role || 'Assault') === UI.clsTab);
   $('#cgrid').innerHTML = list.map(id => `<button class="cc${id === UI.cls ? ' sel' : ''}${isUnlocked(id) ? '' : ' lock'}" data-c="${id}"><canvas></canvas><b${CLASSES[id].name.length > 12 ? ' style="font-size:11px"' : ''}>${CLASSES[id].name}</b>${isUnlocked(id) ? '' : '<span class="lk">🔒</span>'}</button>`).join('');
-  document.querySelectorAll('#cgrid .cc').forEach(b => { portrait(b.querySelector('canvas'), b.dataset.c, CLASSES[b.dataset.c].sig); b.onclick = () => { if (!isUnlocked(b.dataset.c)) { showClsInfo(b.dataset.c); return; } UI.cls = b.dataset.c; store.set('fr_cls', UI.cls); document.querySelectorAll('#cgrid .cc').forEach(x => x.classList.toggle('sel', x === b)); showClsInfo(); sfx('pick'); }; });
+  document.querySelectorAll('#cgrid .cc').forEach(b => { portrait(b.querySelector('canvas'), b.dataset.c, CLASSES[b.dataset.c].sig); b.onclick = () => { if (!isUnlocked(b.dataset.c)) { const v = UI.viewLock === b.dataset.c ? null : b.dataset.c; UI.viewLock = v; document.querySelectorAll('#cgrid .cc').forEach(x => x.classList.toggle('view', x.dataset.c === v)); showClsInfo(v); sfx('pick'); return; } UI.viewLock = null; document.querySelectorAll('#cgrid .cc').forEach(x => x.classList.remove('view')); UI.cls = b.dataset.c; store.set('fr_cls', UI.cls); document.querySelectorAll('#cgrid .cc').forEach(x => x.classList.toggle('sel', x === b)); showClsInfo(); sfx('pick'); }; });
 }
 function showClsInfo(lockedId) {
   const id = lockedId || UI.cls, c = CLASSES[id], lab = ['Health', 'Power', 'Range', 'Speed'];
-  const lockLine = lockedId ? `<p class="lockl">Locked. Beat the boss at the end of ${lockWhere(id)} to unlock.</p>` : '';
+  const lockLine = lockedId ? `<p class="lockl">🔒 Locked. Beat the boss at the end of ${lockWhere(id)} to unlock. Tap ${CLASSES[UI.cls].name} or another soldier you have to go back.</p>` : '';
   $('#cinfo').innerHTML = `<canvas id="cheroCv"></canvas><div><h3>${c.name}</h3><span class="role">${c.role || 'Assault'}</span><p class="perk">${c.perk}</p><p class="desc">${c.desc}</p></div><div class="stats4">` + c.st.map((v, i) => `<div class="stat"><span>${lab[i]}</span><i><u style="width:${v * 20}%"></u></i></div>`).join('') + `</div><p class="gun">Gun: ${WEAPONS[myWeapon()].name} · change it in the Armory</p>` + lockLine;
   portrait($('#cheroCv'), id);
   $('#bDeploy').disabled = !!lockedId;
-  if (lockedId) setTimeout(() => { $('#bDeploy').disabled = false; showClsInfo(); }, 2600);
+  // Build 28: a locked soldier's details stay up until you tap another soldier (they used to snap back after 2.6 seconds)
 }
 $('#bDeploy').onclick = () => {
   audioOn();
