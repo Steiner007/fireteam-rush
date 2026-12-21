@@ -1,6 +1,6 @@
 // Fireteam Rush service worker: always tries the network first so updates show up right away,
 // and falls back to the saved copy when the phone is offline (solo play still works).
-const CACHE = 'fr-v15';
+const CACHE = 'fr-v16';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', e => {

@@ -1354,6 +1354,7 @@ const P_LANE = pool(G.plane, glow(0xff3b2f, .28), 20);
 const P_MARK = pool(G.ring, glow(0xff3b2f, .8), 40);
 const P_WIRE = pool(new THREE.BoxGeometry(.06, .5, 1.5), M('#5a5a55', { metalness: .5, roughness: .5 }), 120), P_MINE = pool(new THREE.CylinderGeometry(.55, .55, .16, 14), M('#3d3d36', { metalness: .4 }), 24);
 const P_PRL = pool(G.plane, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .16, depthWrite: false }), 30), P_PRE = pool(G.plane, glow(0xff5a3a, .35), 60);
+const P_CONE = pool(new THREE.CircleGeometry(1, 18, -.62, 1.24).rotateX(-Math.PI / 2), glow(0xffffff, .26), 60); P_CONE.setColorAt(0, new THREE.Color(1, 1, 1));
 const P_SPOT = pool(G.disc, glow(0xfff0a8, .38), 24), P_SPOTR = pool(G.ring, glow(0xfff6c8, .7), 24), P_BEAM = pool(G.plane, glow(0xfff0a8, .26), 60);
 const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), ee = new THREE.Euler(), cc = new THREE.Color();
 function put(im, x, y, z, s, yaw, sx, sz, color, pitch) {
@@ -1369,7 +1370,7 @@ const P_SCORCH = pool(G.disc, new THREE.MeshBasicMaterial({ color: 0x1b1612, tra
 const P_MUZ = pool(new THREE.OctahedronGeometry(1, 0), glow(0xffe08a, .9), 60);
 const P_COIN = pool(new THREE.CylinderGeometry(.32, .32, .08, 16).rotateX(Math.PI / 2), M('#ffcc33', { metalness: .7, roughness: .25, emissive: 0x332200 }), 130);
 const P_ALERT = pool(new THREE.CapsuleGeometry(.12, .4, 3, 8), glow(0xff3b2f), 30), P_ALERTD = pool(new THREE.SphereGeometry(.14, 8, 6), glow(0xff3b2f), 30);
-const ALL_POOLS = [P_WIRE, P_MINE, P_PRL, P_PRE, P_SPOT, P_SPOTR, P_BEAM, P_SHOCK, P_COIN, P_ALERT, P_ALERTD, P_CASE, P_DUST, P_SCORCH, P_MUZ, P_BUL, P_PEL, P_ROCK, P_FLAME, P_EB0, P_EB1, P_EB2, P_EBH, P_SPARK, P_SCRAP, P_BOOM, P_SMOKE, P_GREN, P_SHELL, P_HZ, P_HZF, P_HZK, P_ORB, P_ELITE, P_RV, P_CAP, P_CAPF, P_WX, P_SLASH, P_DRONE, P_SHIELD, P_DROP, P_LANE, P_MARK];
+const ALL_POOLS = [P_CONE, P_WIRE, P_MINE, P_PRL, P_PRE, P_SPOT, P_SPOTR, P_BEAM, P_SHOCK, P_COIN, P_ALERT, P_ALERTD, P_CASE, P_DUST, P_SCORCH, P_MUZ, P_BUL, P_PEL, P_ROCK, P_FLAME, P_EB0, P_EB1, P_EB2, P_EBH, P_SPARK, P_SCRAP, P_BOOM, P_SMOKE, P_GREN, P_SHELL, P_HZ, P_HZF, P_HZK, P_ORB, P_ELITE, P_RV, P_CAP, P_CAPF, P_WX, P_SLASH, P_DRONE, P_SHIELD, P_DROP, P_LANE, P_MARK];
 
 // guns you pick up during a run show on the soldier. The first extra gun goes in the free hand
 // (double guns always do); any others ride on the back (sniper) or over the shoulder (launcher).
@@ -1697,25 +1698,14 @@ R3D.frame = (S, V, CH, EN) => {
   }
   // the boss's power-up box
   if (S.pbox) { live.add('pbox'); const a = getActor('pbox', makeCrate); a.o.root.position.set(wx(S.pbox.x), .5 + Math.sin(S.time * 3) * .25, wz(S.pbox.y)); a.o.root.rotation.y = S.time * 1.4; }
-  // prison break: machine gun lanes, spotlights and tower searchlights
-  if (S.pr && !S.pr.done && typeof prBullets === 'function') {
-    const P = S.pr, t = P.t, pk = (CH[S.run.chap - 1] || {}).kind;
-    P.lanes.forEach((L, i) => {
-      put(P_PRL, 0, .03, wz(L.y), 1, 0, (W - 2 * WALL) * U, 5.4);
-      const ec = L.k === 'mg' ? '#ff5a3a' : '#ffe08a'; put(P_PRE, 0, .035, wz(L.y - 27), 1, 0, (W - 2 * WALL) * U, .12, ec); put(P_PRE, 0, .035, wz(L.y + 27), 1, 0, (W - 2 * WALL) * U, .12, ec);
-      if (L.k === 'mg') {
-        const k = 'prt' + i; live.add(k); const a = getActor(k, () => makeNest(pk)), x0 = L.dir > 0 ? WALL + 6 : W - WALL - 6;
-        a.o.root.position.set(wx(x0), 0, wz(L.y)); a.o.root.rotation.y = yawOf(L.dir > 0 ? 0 : Math.PI);
-        for (const b of prBullets(L, t, [])) { put(P_EB2, wx(b.x), 1.2, wz(b.y), 1, yawOf(b.dir > 0 ? 0 : Math.PI)); put(P_EBH, wx(b.x), 1.2, wz(b.y), .55); }
-      } else if (L.k === 'spot') {
-        for (const sp of prSpots(L, t)) { put(P_SPOT, wx(sp.x), .05, wz(sp.y), sp.r * U); put(P_SPOTR, wx(sp.x), .07, wz(sp.y), sp.r * U); }
-      } else {
-        const B = prBeam(L, t), k = 'prb' + i; live.add(k); const a = getActor(k, () => makeNest(pk));
-        a.o.root.position.set(wx(B.x), 0, wz(B.y)); a.o.root.rotation.y = yawOf(B.a);
-        for (let j = 0; j < 6; j++) { const f0 = j / 6, f1 = (j + 1) / 6, fm = (f0 + f1) / 2, d = B.len * fm; put(P_BEAM, wx(B.x + Math.cos(B.a) * d), .05 + j * .002, wz(B.y + Math.sin(B.a) * d), 1, yawOf(B.a), Math.max(.4, 2 * Math.tan(B.half) * d * U), B.len * U / 6); }
-        put(P_SPOT, wx(B.x), .06, wz(B.y), 1.4);
-      }
-    });
+  // prison break (Build 31): each guard's view cone on the ground, yellow on patrol, orange when he's noticed you, red on alarm
+  if (S.pr && !S.pr.done && typeof prRange === 'function') {
+    const R0 = prRange();
+    for (const e of S.en) {
+      if (e.spawnT || (!e.guard && S.net !== 'guest')) continue;
+      const Rr = e.alert ? 70 : R0, col = e.alert ? '#ff4a3a' : e.sus > 0 ? '#ffaa3a' : '#fff0a8';
+      put(P_CONE, wx(e.x), .05, wz(e.y), Rr * U, -e.ang, null, null, col);
+    }
   }
   for (const c of S.coins || []) put(P_COIN, wx(c.x), .35 + (c.t < .45 ? Math.sin(c.t / .45 * Math.PI) * 1.2 : .1 * Math.sin(S.time * 6 + c.x)), wz(c.y), 1, S.time * 5 + c.x);
   for (const e of S.en) if (!e.spawnT && ((e.t === 'grunt' && e.st === 1) || (e.t === 'rusher' && e.st === 1) || (e.t === 'officer' && e.st === 1))) { const h = e.t === 'rusher' ? 2.4 : 4.6; put(P_ALERT, wx(e.x), h + .35, wz(e.y), 1); put(P_ALERTD, wx(e.x), h - .35, wz(e.y), 1); }

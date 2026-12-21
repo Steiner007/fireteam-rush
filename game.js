@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 30 · Dec 21';
+const BUILD = 'Build 31 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -665,6 +665,7 @@ function dronePos(p, i) { const a = S.time * 1.6 + i * Math.PI; return { x: p.x 
 
 function hurtMe(d, sx, sy, soft, ap) {
   const p = S.me; if (!p || p.dn || p.iframe > 0 || S.phase === 'over' || S.phase === 'win') return;
+  if (prisonOn()) { if (S.harness) S.prWhy = (S.prWhy || '') + (soft ? 's' : 'h'); prisonCaught(p); return; } // Build 31: in the prison break any hit means you're caught
   const st = pst(p);
   if (st.dodge && R() < st.dodge) { p.iframe = .35; addNum(p.x, p.y - 18, 'Dodge', '#9fe3ff'); return; }
   if (p.tankT > 0) { vehicleHit(p, d * (ap ? 2.5 : 1)); return; }
@@ -983,7 +984,7 @@ function planRoom() {
     for (let i = 0; i < adds; i++) { const s = S.run.hold ? ringSpot(CXA, hbCY()) : freeSpot(80, H * .42, [SPAWN]); S.spawnQ.push({ t: 2, type: S.run.chap > 3 && i % 2 ? 'gunner' : 'grunt', x: s.x, y: s.y }); }
     return;
   }
-  if (S.pr) return;
+  if (S.pr) { prisonPlan(n); return; }
   if (S.run.hold) { holdPlan(n); return; }
   if (S.drv) { drvPlan(n); return; }
   if (S.rm.house) { housePlan(n); return; }
@@ -1012,7 +1013,7 @@ function planRoom() {
 function updateSpawns(dt) {
   for (const q of S.spawnQ) q.t -= dt;
   const ready = S.spawnQ.filter(q => q.t <= 0);
-  if (ready.length) { S.spawnQ = S.spawnQ.filter(q => q.t > 0); ready.forEach(q => { const e = spawnEnemy(q.type, q.x, q.y); if (!e) return; if (q.hold) e.hold = q.hold; if (q.drop) e.spawnT = 1.4; if (q.nofl) e.fl = 0; if (q.mk) { e.hp *= q.mk; e.mhp *= q.mk; } if (q.elite && !e.elite) { e.elite = 1; e.hp *= 2.2; e.mhp *= 2.2; e.r = Math.round(e.r * 1.15); } }); }
+  if (ready.length) { S.spawnQ = S.spawnQ.filter(q => q.t > 0); ready.forEach(q => { const e = spawnEnemy(q.type, q.x, q.y); if (!e) return; if (q.hold) e.hold = q.hold; if (q.guard) e.guard = q.guard; if (q.drop) e.spawnT = 1.4; if (q.nofl) e.fl = 0; if (q.mk) { e.hp *= q.mk; e.mhp *= q.mk; } if (q.elite && !e.elite) { e.elite = 1; e.hp *= 2.2; e.mhp *= 2.2; e.r = Math.round(e.r * 1.15); } }); }
   if (S.wave2) {
     S.waveT += dt;
     const alive = S.en.length;
@@ -1056,7 +1057,8 @@ function lobShell(x, y, tx, ty, r, delay) {
 }
 function nearestPlayer(e) {
   let best = null, bd = 1e12;
-  for (const p of playersAlive()) { const d = dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = p; } }
+  const jail = S.pr && !S.pr.done;
+  for (const p of playersAlive()) { if (jail && prOut(p)) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = p; } }
   if (S.run && S.run.hold) for (const p of holdTargets()) { const d = dist2(p.x, p.y, e.x, e.y) * 1.15; if (d < bd) { bd = d; best = p; } }
   return best || { x: SPAWN.x, y: SPAWN.y };
 }
@@ -1074,6 +1076,7 @@ function updateEnemies(dt) {
     const slow = e.slowT > 0 ? .55 : 1; e.slowT = Math.max(0, e.slowT - dt);
     const d = EN[e.t], p = nearestPlayer(e), toP = Math.atan2(p.y - e.y, p.x - e.x), dp = Math.sqrt(dist2(p.x, p.y, e.x, e.y));
     const sight = los(S.rm, e.x, e.y, p.x, p.y);
+    if (e.guard && S.pr && !S.pr.done && prisonGuard(e, d, dt)) continue;
     // dug-in defenders on the invasion field wait until you come close or shoot them
     if (e.hold) { if (e.hold === 9 ? ((sight && dp < 235) || e.hp < e.mhp || S.fightT > 80) : (dp < 260 || e.hp < e.mhp || (S.cap && S.cap.i >= e.hold - 1 && dp < 420))) e.hold = 0; else { if (sight && dp < 420) e.ang = toP; continue; } }
     // Build 29: in Hold the Line nobody parks out at the edge; every foot soldier walks in to about 200 from you before using their own moves
@@ -2418,7 +2421,7 @@ function netBackToLobby() {
 const r1 = v => Math.round(v);
 function packMe(p) {
   const u = p.up || {};
-  return [r1(p.x), r1(p.y), r1(p.aim * 100), Math.ceil(p.hp), p.mhp, (p.dn ? 1 : 0) | (p.tankT > 0 ? 4 : 0) | (u.shield && p.shieldCd <= 0 ? 8 : 0) | (p.tankT > 0 && p.veh === 'jeep' ? 16 : 0) | (p.tankT > 0 && p.veh === 'run' ? 32 : 0) | (p.ride ? 64 : 0), p.shots % 1000, (u.front || 0) + (u.diag || 0) * 4 + (u.side || 0) * 16 + (u.rear || 0) * 32 + (u.sniper ? 64 : 0) + (u.launcher ? 128 : 0) + (u.dual ? 256 : 0), u.orb || 0, u.drone || 0, (p.pets || []).slice(0, 4).map(q => [q.t === 'dog' ? 0 : 1, r1(q.x), r1(q.y), r1(q.a * 100), q.st | 0, q.mv | 0, (q.shots || 0) % 1000]), Math.floor(p.ult || 0), window.myLook ? window.myLook() : 0, p === S.me && window.myGear ? window.myGear() : 0, p.tankT > 0 && p.vmhp ? Math.round(clamp(p.vhp / p.vmhp, 0, 1) * 100) : -1, p.upc | 0, p === S.me && S.sst ? [S.sst.k, Math.round(S.sst.tk), Math.round(S.sst.dd), S.sst.rv, (S.rst || {}).k | 0, Math.round((S.rst || {}).tk || 0), Math.round((S.rst || {}).dd || 0), (S.rst || {}).rv | 0] : 0, window.myCust ? window.myCust(p.cls) : 0];
+  return [r1(p.x), r1(p.y), r1(p.aim * 100), Math.ceil(p.hp), p.mhp, (p.dn ? 1 : 0) | (p.tankT > 0 ? 4 : 0) | (u.shield && p.shieldCd <= 0 ? 8 : 0) | (p.tankT > 0 && p.veh === 'jeep' ? 16 : 0) | (p.tankT > 0 && p.veh === 'run' ? 32 : 0) | (p.ride ? 64 : 0) | (p.prEsc ? 128 : 0) | (p.prOut ? 256 : 0), p.shots % 1000, (u.front || 0) + (u.diag || 0) * 4 + (u.side || 0) * 16 + (u.rear || 0) * 32 + (u.sniper ? 64 : 0) + (u.launcher ? 128 : 0) + (u.dual ? 256 : 0), u.orb || 0, u.drone || 0, (p.pets || []).slice(0, 4).map(q => [q.t === 'dog' ? 0 : 1, r1(q.x), r1(q.y), r1(q.a * 100), q.st | 0, q.mv | 0, (q.shots || 0) % 1000]), Math.floor(p.ult || 0), window.myLook ? window.myLook() : 0, p === S.me && window.myGear ? window.myGear() : 0, p.tankT > 0 && p.vmhp ? Math.round(clamp(p.vhp / p.vmhp, 0, 1) * 100) : -1, p.upc | 0, p === S.me && S.sst ? [S.sst.k, Math.round(S.sst.tk), Math.round(S.sst.dd), S.sst.rv, (S.rst || {}).k | 0, Math.round((S.rst || {}).tk || 0), Math.round((S.rst || {}).dd || 0), (S.rst || {}).rv | 0] : 0, window.myCust ? window.myCust(p.cls) : 0];
 }
 function netPres() {
   const base = { fr: 2, code: NET.code, role: NET.role, name: NET.name, cls: NET.cls, wp: myWeapon() };
@@ -2571,7 +2574,7 @@ function readMate(peer, pr, isHost) {
   const pat = num(a[7]); m.up = { front: pat & 3, diag: (pat >> 2) & 3, side: (pat >> 4) & 1, rear: (pat >> 5) & 1, sniper: (pat >> 6) & 1, launcher: (pat >> 7) & 1, dual: (pat >> 8) & 1, orb: clamp(num(a[8]), 0, 2), drone: clamp(num(a[9]), 0, 2), shield: a[5] & 8 ? 1 : 0 };
   if (m.shots != null && num(a[6]) !== m.shots && !m.dn && !m.tankT) fireVolley({ x: m.rx, y: m.ry, cls: m.cls, up: m.up, wp: m.wp, ride: !!(a[5] & 64) }, aim, false);
   m.shots = num(a[6]);
-  m.gear = clamp(num(a[13]) | 0, 0, 2047); m.ult = clamp(num(a[11]), 0, 100); m.look = clamp(num(a[12]) | 0, 0, 11); m.veh = a[5] & 32 ? 'run' : a[5] & 16 ? 'jeep' : m.tankT ? 'tank' : null; m.ride = !!(a[5] & 64); m.vp = m.tankT && num(a[14]) >= 0 ? clamp(num(a[14]), 0, 100) : null; m.upc = clamp(num(a[15]) | 0, 0, 16777215); m.cust = clamp(num(a[17]) | 0, 0, 65535); if (Array.isArray(a[16])) m.sst = { k: Math.max(0, num(a[16][0])), tk: Math.max(0, num(a[16][1])), dd: Math.max(0, num(a[16][2])), rv: Math.max(0, num(a[16][3])) }; if (Array.isArray(a[16]) && a[16].length >= 8) m.rst = { k: Math.max(0, num(a[16][4])), tk: Math.max(0, num(a[16][5])), dd: Math.max(0, num(a[16][6])), rv: Math.max(0, num(a[16][7])) };
+  m.gear = clamp(num(a[13]) | 0, 0, 2047); m.ult = clamp(num(a[11]), 0, 100); m.look = clamp(num(a[12]) | 0, 0, 11); m.veh = a[5] & 32 ? 'run' : a[5] & 16 ? 'jeep' : m.tankT ? 'tank' : null; m.ride = !!(a[5] & 64); m.prEsc = !!(a[5] & 128); m.prOut = !!(a[5] & 256); m.vp = m.tankT && num(a[14]) >= 0 ? clamp(num(a[14]), 0, 100) : null; m.upc = clamp(num(a[15]) | 0, 0, 16777215); m.cust = clamp(num(a[17]) | 0, 0, 65535); if (Array.isArray(a[16])) m.sst = { k: Math.max(0, num(a[16][0])), tk: Math.max(0, num(a[16][1])), dd: Math.max(0, num(a[16][2])), rv: Math.max(0, num(a[16][3])) }; if (Array.isArray(a[16]) && a[16].length >= 8) m.rst = { k: Math.max(0, num(a[16][4])), tk: Math.max(0, num(a[16][5])), dd: Math.max(0, num(a[16][6])), rv: Math.max(0, num(a[16][7])) };
   reviveRead(pr, m);
   // squadmates' dogs: keep each one and glide it toward where its owner says it is, so it doesn't jump between updates
   const pt = Array.isArray(a[10]) ? a[10].slice(0, 4).filter(Array.isArray).map(q => ({ t: q[0] === 1 ? 'gi' : 'dog', x: clamp(num(q[1]), 0, W), y: clamp(num(q[2]), -40, H), a: num(q[3]) / 100, st: num(q[4]) & 1, mv: num(q[5]) & 1, shots: num(q[6]) })) : [];
@@ -3242,7 +3245,7 @@ const houseRound = () => !!(S.run && !S.run.hold && S.run.room === specRoom('hou
 const sabRound = () => !!(S.run && !S.run.hold && S.run.room === specRoom('mission') && (S.run.stage || 1) % 2 === 1);
 const escRound = () => !!(S.run && !S.run.hold && S.run.room === specRoom('mission') && (S.run.stage || 1) % 2 === 0);
 const ESC_K = 2;
-function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); else if (prisonRound()) setArenaTall(PR_K); else if (S.run && S.run.hold) holdArena(); else if (survOn()) setArenaBig(1400, 2000); }
+function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); else if (prisonRound()) prisonArena(); else if (S.run && S.run.hold) holdArena(); else if (survOn()) setArenaBig(1400, 2000); }
 
 // ---------- house clearing: dark rooms off a long hallway, enemies waiting inside ----------
 function genHouseRoom(seed, chap) {
@@ -4969,60 +4972,89 @@ if (IS_GH) {
     }
   } catch (e) { }
 }
-// ===== Build 22: Prison break. Round 6 of stage 3 in every mission (not the final bunker).
-// It's a bonus round: no guns, no perks firing, and one hit or a moment in a light means you're caught.
-// Caught soldiers sit out the rest of the break with no bonus; the round ends when everyone is out or caught.
-// Dodge machine gun lanes, sweeping spotlights and guard tower searchlights to the gate.
-// Make it out and you get a free upgrade. Every hazard runs off the round clock, so every phone sees
-// the same thing without sending anything, and each phone only checks its own soldier. =====
-const PR_K = 2;
+// ===== Prison break (Build 31 rework). A bonus round in stage 3 of every mission (not the final bunker).
+// No weapons. A wide prison yard full of cover and guards on patrol. Guards look where they walk:
+// step into a guard's view cone (or right next to one) and he raises the alarm, guards nearby join in,
+// and they chase you down and shoot. One hit or one bite and you're caught, and you sit out at the gate.
+// Reach the gate at the top to escape. If anyone in the squad escapes, everyone gets a bonus upgrade.
+// If everyone is caught, the game just goes on to the next round. =====
+const PR_K = 2, PR_TIME = 120;
 const prisonRound = () => !!(S.run && !S.run.hold && !S.run.war && S.run.room === specRoom('prison') && (S.run.stage || 1) === 3 && !CHAPS[S.run.chap - 1].final);
 const prisonOn = () => !!(S.pr && !S.pr.done && S.phase === 'fight');
+function prisonArena() { setArenaBig(600, 1500); SPAWN.y = H - 60; }
 function prisonSetup() {
   S.pr = null; if (!prisonRound()) return;
-  const rm = S.rm, r = rng(rm.seed * 7 + 9091), chap = S.run.chap;
-  rm.prison = 1;
-  rm.obs = [];
-  const top = DOOR_Y + 120, bot = SPAWN.y - 110, lanes = [];
-  const kinds = ['mg', 'spot', 'mg', 'beam', 'mg', 'spot', 'beam', 'mg'];
-  let i = 0;
-  for (let y = bot; y >= top; y -= 112, i++) {
-    const k = i === 0 ? 'mg' : kinds[(i + Math.floor(r() * 3)) % kinds.length];
-    const L = { k, y, ph: r() * 3 };
-    if (k === 'mg') { L.dir = r() < .5 ? 1 : -1; L.v = 190 + chap * 9 + r() * 40; L.P = Math.max(1.35, 2.25 - chap * .06 - r() * .25); L.n = chap >= 6 ? 4 : 3; L.gap = .17; }
-    else if (k === 'spot') { L.n = chap >= 5 && r() < .6 ? 2 : 1; L.w = .7 + chap * .04 + r() * .3; L.rad = 46; }
-    else { L.side = r() < .5 ? -1 : 1; L.w = .8 + chap * .05 + r() * .35; L.amp = .5; }
-    lanes.push(L);
-  }
-  // crates on the safe strips between lanes, for looks only
-  for (let j = 0; j < lanes.length - 1; j++) {
-    const y = (lanes[j].y + lanes[j + 1].y) / 2;
-    for (const s of [-1, 1]) if (r() < .5) rm.obs.push({ x: Math.round(CXA + s * (60 + r() * (W / 2 - 110)) - 12), y: Math.round(y - 12), w: 24, h: 24, k: 2 });
+  const rm = S.rm, r = rng(rm.seed * 7 + 9091);
+  rm.prison = 1; rm.obs = [];
+  // cover: rows of crates, sheds and short walls with gaps between them, so there is always a way through
+  for (let y = H - 190; y > DOOR_Y + 150; y -= 120) {
+    let x = WALL + 30 + r() * 50;
+    while (x < W - WALL - 80) {
+      const big = r() < .3, w = big ? 70 + Math.round(r() * 40) : 26 + Math.round(r() * 26), h = big ? 30 + Math.round(r() * 30) : 24 + Math.round(r() * 16);
+      if (x + w > W - WALL - 30) break;
+      if (Math.abs(x + w / 2 - CXA) > 30 || r() < .5) rm.obs.push({ x: Math.round(x), y: Math.round(y + (r() - .5) * 40), w, h, k: big ? 1 : 2 });
+      x += w + 70 + r() * 90;
+    }
   }
   buildNav(rm);
-  S.pr = { lanes, done: false, t: 0 };
-  setTimeout(() => banner('Prison break! Bonus round', 'No weapons. Dodge your way to the gate for a free upgrade. One hit and you\u2019re caught'), 60);
+  S.pr = { done: false, t: 0, warned: 0 };
+  setTimeout(() => banner('Prison break! Bonus round', 'No weapons. Guards are hunting you. Stay out of their sight and get to the gate. One hit and you\u2019re caught'), 60);
 }
 const prT = () => (S.pr ? S.pr.t : 0);
-// machine gun bullets in a lane at time t: each burst fires from the wall and crosses the yard
-function prBullets(L, t, out) {
-  const x0 = L.dir > 0 ? WALL + 18 : W - WALL - 18, span = W - 2 * WALL - 36, travel = span / L.v;
-  const k0 = Math.floor((t - L.ph - travel - L.n * L.gap) / L.P), k1 = Math.floor((t - L.ph) / L.P);
-  for (let k = Math.max(0, k0); k <= k1; k++) for (let j = 0; j < L.n; j++) {
-    const tk = L.ph + k * L.P + j * L.gap, d = (t - tk) * L.v;
-    if (d < 0 || d > span) continue;
-    out.push({ x: x0 + L.dir * d, y: L.y, dir: L.dir });
+// host: put the guards out. More guards in later missions and with a bigger squad
+function prisonPlan(n) {
+  const chap = S.run.chap, r = rng(S.rm.seed * 13 + 77), cnt = Math.min(20, 7 + Math.round(chap * 1.2) + (n - 1) * 3);
+  const pool = ['grunt', 'grunt', 'grunt', 'smgE', 'smgE', 'rusher'].concat(chap >= 3 ? ['officer'] : []).concat(chap >= 2 ? ['dogh'] : []);
+  for (let i = 0; i < cnt; i++) {
+    let x = 0, y = 0;
+    for (let k = 0; k < 30; k++) { x = WALL + 40 + r() * (W - 2 * WALL - 80); y = DOOR_Y + 120 + r() * (H - DOOR_Y - 420); if (!S.rm.obs.some(o => x > o.x - 16 && x < o.x + o.w + 16 && y > o.y - 16 && y < o.y + o.h + 16)) break; }
+    S.spawnQ.push({ t: .2 + i * .05, type: pool[Math.floor(r() * pool.length)], x, y, guard: 1 });
   }
-  return out;
+  // two sentries by the gate, turning slowly
+  for (const s of [-1, 1]) S.spawnQ.push({ t: .3, type: 'grunt', x: CXA + s * 70, y: DOOR_Y + 70, guard: 2 });
 }
-function prSpots(L, t) {
-  const A = W / 2 - WALL - 50, out = [];
-  for (let i = 0; i < L.n; i++) out.push({ x: CXA + A * Math.sin(L.w * t + L.ph + i * Math.PI), y: L.y, r: L.rad });
-  return out;
+const prOut = p => p === S.me ? !!p.prOut : !!p.prOut || (p.y != null && p.y < DOOR_Y + 95);
+const prTargets = () => playersAlive().filter(p => !prOut(p));
+const prSees = (e, p, R, half) => { const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy); if (d > R) return false; if (d > 52 && Math.abs(angDiff(e.ang, Math.atan2(dy, dx))) > half) return false; return los(S.rm, e.x, e.y, p.x, p.y); };
+const prRange = () => 160 + (S.run.chap - 1) * 4;
+// guard brain: patrol until someone is seen, then the normal enemy brain takes over (chase and shoot).
+// Returns true when it handled this enemy for the frame.
+function prisonGuard(e, d, dt) {
+  if (!e.guard) return false;
+  const T = prTargets();
+  if (e.alert) {
+    if (!T.length) { e.alert = 0; e.sus = 0; e.wp = null; return true; }
+    const seen = T.some(p => los(S.rm, e.x, e.y, p.x, p.y) && dist2(p.x, p.y, e.x, e.y) < 420 * 420);
+    e.lost = seen ? 0 : (e.lost || 0) + dt;
+    if (e.lost > 6) { e.alert = 0; e.sus = 0; e.wp = { x: e.x, y: e.y }; e.lost = 0; return true; }
+    return false;
+  }
+  // look around
+  let spot = null;
+  for (const p of T) if (prSees(e, p, prRange(), .62)) { spot = p; break; }
+  e.sus = spot ? (e.sus || 0) + dt : Math.max(0, (e.sus || 0) - dt * .5);
+  if (spot) e.ang += angDiff(e.ang, Math.atan2(spot.y - e.y, spot.x - e.x)) * Math.min(1, dt * 4);
+  if (spot && e.sus > .55) { prAlarm(e); return false; }
+  if (spot) return true; // stops and stares for a moment first
+  if (e.guard === 2) { e.ang = Math.PI / 2 + Math.sin(S.time * .7 + e.id) * 1.1; return true; }
+  // walk the beat
+  if (!e.wp || dist2(e.x, e.y, e.wp.x, e.wp.y) < 18 * 18 || (e.wpT = (e.wpT || 0) + dt) > 7) {
+    e.wpT = 0; e.wp = null;
+    for (let k = 0; k < 12; k++) {
+      const a = R() * TAU, L = 60 + R() * 160, x = clamp(e.x + Math.cos(a) * L, WALL + 30, W - WALL - 30), y = clamp(e.y + Math.sin(a) * L, DOOR_Y + 110, H - 160);
+      if (los(S.rm, e.x, e.y, x, y)) { e.wp = { x, y }; break; }
+    }
+    if (!e.wp) e.wp = { x: e.x, y: e.y };
+  }
+  const a = Math.atan2(e.wp.y - e.y, e.wp.x - e.x), v = d.spd * .55;
+  e.ang += angDiff(e.ang, a) * Math.min(1, dt * 5);
+  e.x += Math.cos(e.ang) * v * dt; e.y += Math.sin(e.ang) * v * dt; collideCircle(S.rm, e, d.r, false, false);
+  return true;
 }
-function prBeam(L, t) {
-  const x = L.side < 0 ? WALL + 12 : W - WALL - 12, base = L.side < 0 ? 0 : Math.PI;
-  return { x, y: L.y, a: base + L.amp * Math.sin(L.w * t + L.ph), len: W - 2 * WALL - 20, half: .1 };
+function prAlarm(e) {
+  if (!e.alert) { e.alert = 1; e.lost = 0; e.cd = Math.max(e.cd, .5); addNum(e.x, e.y - 26, '!', '#ff5a3a'); sfx('bark'); }
+  for (const o of S.en) if (o.guard && !o.alert && dist2(o.x, o.y, e.x, e.y) < 200 * 200) { o.alert = 1; o.lost = 0; o.cd = Math.max(o.cd, .9); }
+  if (S.time > (S.pr.warned || 0)) { S.pr.warned = S.time + 4; toast('Spotted! Run for the gate', 1.4); }
 }
 // my soldier during the break: move only. Called from updateMe in place of all shooting.
 function prisonMe(p, dt) {
@@ -5030,80 +5062,72 @@ function prisonMe(p, dt) {
   P.t += dt;
   p.dashT = 0; p.fireCd = Math.max(p.fireCd, .2);
   if (p.prOut) { p.x = clamp(p.x, WALL + 20, W - WALL - 20); p.y = Math.min(p.y, DOOR_Y + 85); return; }
-  if (p.y < DOOR_Y + 85) { p.prOut = true; sfx('stageclr'); toast(S.net ? 'You\u2019re out! Waiting on your squad' : 'You\u2019re out!', 1.8); return; }
-  if ((p.prSafe || 0) > S.time) return;
-  const t = P.t; let caught = false, lit = false;
-  for (const L of P.lanes) {
-    if (Math.abs(p.y - L.y) > 60) continue;
-    if (L.k === 'mg') { for (const b of prBullets(L, t, [])) if (dist2(b.x, b.y, p.x, p.y) < (p.r + 5) ** 2) caught = true; }
-    else if (L.k === 'spot') { for (const s of prSpots(L, t)) if (dist2(s.x, s.y, p.x, p.y) < (s.r - 4) ** 2) lit = true; }
-    else { const B = prBeam(L, t), dx = p.x - B.x, dy = p.y - B.y, d = Math.hypot(dx, dy); if (d < B.len && Math.abs(angDiff(B.a, Math.atan2(dy, dx))) < B.half + p.r / Math.max(30, d)) lit = true; }
-  }
-  p.prLit = lit ? (p.prLit || 0) + dt : 0;
-  if (lit && p.prLit > .32) caught = true;
-  if (caught) prisonCaught(p);
+  if (p.y < DOOR_Y + 85) { p.prOut = true; p.prEsc = true; sfx('stageclr'); toast(S.net ? 'You\u2019re out! Your whole squad gets a bonus' : 'You escaped!', 2); return; }
+  const left = PR_TIME - P.t;
+  if (left < 30 && !P.w30) { P.w30 = 1; toast('30 seconds until lockdown', 1.6); }
+  if (left <= 0) { toast('Lockdown!', 1.2); prisonCaught(p); }
 }
 function prisonCaught(p) {
-  p.prLit = 0; p.prFail = true; p.prOut = true;
+  if (p.prOut) return;
+  p.prFail = true; p.prOut = true; p.prEsc = false;
   S.shake = 8; sfx('hurt'); burst(p.x, p.y, '#ffe9a8', 14);
-  toast(S.net ? 'Caught! No bonus this time. Wait at the gate for your squad' : 'Caught! No bonus this time', 2);
+  toast(S.net ? 'Caught! If anyone in your squad gets out, you still get the bonus' : 'Caught! No bonus this time', 2.2);
   statAdd('caught', 1);
   // caught soldiers are marched to the gate to wait, so the squad can see they're done
   p.x = CXA + rnd(-50, 50); p.y = DOOR_Y + 70; p.aim = -Math.PI / 2;
 }
-// the host: the round ends when everyone still in the mission is through the gate
+// every phone: the round ends when everyone is through the gate or caught
 function prisonTick(dt) {
   const P = S.pr; if (!P || P.done) return;
-  if (S.harness && S.fightT > 75) { for (const q of playersAlive()) if (q === S.me) q.prOut = true; }
-  const me = S.me, meOut = !me || me.dn || me.prOut;
-  let allOut = meOut;
+  if (S.harness && P.t > PR_TIME + 5 && S.me && !S.me.prOut) prisonCaught(S.me);
+  const me = S.me; let allOut = !me || me.dn || me.prOut;
   for (const m of S.mates.values()) if (m.inGame && !m.dn && m.x != null && m.y > DOOR_Y + 95) allOut = false;
-  if (allOut) { P.done = true; if (!me || !me.prFail || S.net) toast(S.net ? 'Prison break over!' : 'You escaped!', 1.8); }
+  if (!allOut) return;
+  P.done = true;
+  P.win = prTeamWon();
+  toast(P.win ? (S.net ? 'Someone got out! Bonus upgrade for the whole squad' : 'You escaped!') : 'Everyone was caught. On to the next round', 2.2);
+  // the guards go back inside so the round can end
+  if (S.net !== 'guest') { for (const e of S.en) if (e.guard) burst(e.x, e.y, '#c9c1a8', 6); S.en = S.en.filter(e => !e.guard); S.spawnQ = []; }
+}
+function prTeamWon() {
+  if (S.me && S.me.prEsc) return true;
+  for (const m of S.mates.values()) if (m.inGame && m.prEsc) return true;
+  return false;
 }
 const prisonBlocks = () => !!(S.pr && !S.pr.done);
-// a free upgrade for getting out, on every phone, when the round is cleared
+// the bonus: one free upgrade for everyone in the squad if anybody escaped
 function prisonReward() {
   const p = S.me; if (!p || !S.pr) return;
-  const failed = p.prFail; p.prOut = false; p.prFail = false; p.prCaught = 0;
-  if (failed) return;
+  const win = S.pr.done ? S.pr.win : prTeamWon();
+  p.prOut = false; p.prFail = false; p.prEsc = false; p.prCaught = 0;
+  if (!win) return;
   let id = null; try { const o = offerPicks(p); id = o && o[0]; } catch (e) { id = null; }
   if (!id) return;
   applyPick(p, id);
   setTimeout(() => { banner('Escape bonus', (UP[id] ? UP[id].n : 'New upgrade') + ' is yours'); }, 300);
 }
-// test bots: wait on the safe strip until the lane above stays clear while crossing it
+// test bots: pick the step that gets closest to the gate without walking into a guard's view; wait behind cover otherwise
 function prisonBot(p) {
   const P = S.pr; if (!P || p.prOut) return { x: (CXA - p.x) * .01, y: -1 };
-  const t = P.t, next = P.lanes.filter(L => L.y < p.y - 30).sort((a, b) => b.y - a.y)[0];
-  const inLane = P.lanes.find(L => Math.abs(L.y - p.y) <= 30);
-  if (inLane) return { x: 0, y: -1 };
-  if (!next) return { x: (CXA - p.x) * .01, y: -1 };
-  const spd = Math.max(60, pst(p).spd), tIn = Math.max(0, (p.y - next.y - 34) / spd), tOut = (p.y - next.y + 34) / spd;
-  const danger = tt => {
-    if (next.k === 'mg') return prBullets(next, tt, []).some(b => Math.abs(b.x - p.x) < 22);
-    if (next.k === 'spot') return prSpots(next, tt).some(s => Math.abs(s.x - p.x) < s.r + 16);
-    const B = prBeam(next, tt), d = Math.abs(p.x - B.x); return Math.abs(angDiff(B.a, Math.atan2(0, p.x - B.x))) < B.half + 16 / Math.max(30, d) + .05;
-  };
-  let bad = false; for (let k = tIn; k <= tOut + .1; k += .05) if (danger(t + k)) { bad = true; break; }
-  if (!bad) return { x: 0, y: -1 };
-  return { x: 0, y: 0 };
+  const R0 = prRange() + 45, spd = Math.max(60, pst(p).spd), hot = S.en.some(e => e.alert && dist2(e.x, e.y, p.x, p.y) < 300 * 300);
+  const danger = (x, y) => { let k = 0; for (const e of S.en) { if (!e.guard || e.spawnT) continue; const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy); if (d < 75) k += 3; else if (d < R0 && Math.abs(angDiff(e.ang, Math.atan2(dy, dx))) < .85 && los(S.rm, e.x, e.y, x, y)) k += e.alert ? 1 : 2; } return k; };
+  let best = { x: 0, y: 0 }, bs = -1e9;
+  for (let k = 0; k <= 16; k++) {
+    const a = k === 16 ? 0 : k / 16 * TAU, m = k === 16 ? 0 : 1, x = p.x + Math.cos(a) * spd * .6 * m, y = p.y + Math.sin(a) * spd * .6 * m;
+    if (x < WALL + 16 || x > W - WALL - 16 || y > H - 20 || S.rm.obs.some(o => x > o.x - 12 && x < o.x + o.w + 12 && y > o.y - 12 && y < o.y + o.h + 12)) continue;
+    const sc = -(y - DOOR_Y) * (hot ? 1.6 : 1) - Math.abs(x - CXA) * .15 - danger(x, y) * (hot ? 60 : 400);
+    if (sc > bs) { bs = sc; best = { x: Math.cos(a) * m, y: Math.sin(a) * m }; }
+  }
+  return best;
 }
-// 2D view (phones without 3D)
+// 2D view (phones without 3D): the guards' view cones
 function drawPrison(g) {
   const P = S.pr; if (!P || P.done) return;
-  const t = P.t;
-  for (const L of P.lanes) {
-    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(WALL, L.y - 26, W - 2 * WALL, 52);
-    if (L.k === 'mg') {
-      const x0 = L.dir > 0 ? WALL + 6 : W - WALL - 6; g.fillStyle = '#5b5f55'; g.fillRect(x0 - 10, L.y - 10, 20, 20);
-      g.fillStyle = '#ffd36b'; for (const b of prBullets(L, t, [])) { g.beginPath(); g.arc(b.x, b.y, 5, 0, TAU); g.fill(); }
-    } else if (L.k === 'spot') {
-      for (const s of prSpots(L, t)) { g.fillStyle = 'rgba(255,240,170,.35)'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, TAU); g.fill(); }
-    } else {
-      const B = prBeam(L, t); g.fillStyle = 'rgba(255,240,170,.28)'; g.beginPath(); g.moveTo(B.x, B.y);
-      g.lineTo(B.x + Math.cos(B.a - B.half) * B.len, B.y + Math.sin(B.a - B.half) * B.len); g.lineTo(B.x + Math.cos(B.a + B.half) * B.len, B.y + Math.sin(B.a + B.half) * B.len); g.closePath(); g.fill();
-      g.fillStyle = '#5b5f55'; g.fillRect(B.x - 12, B.y - 12, 24, 24);
-    }
+  const R0 = prRange();
+  for (const e of S.en) {
+    if (!e.guard && !S.net) continue;
+    g.fillStyle = e.alert ? 'rgba(255,70,50,.22)' : (e.sus > 0 ? 'rgba(255,170,60,.26)' : 'rgba(255,240,170,.18)');
+    g.beginPath(); g.moveTo(e.x, e.y); g.arc(e.x, e.y, e.alert ? 60 : R0, e.ang - .62, e.ang + .62); g.closePath(); g.fill();
   }
 }
 // ===== Build 22: every stage boss is one of a kind. Each mission's 4 stage bosses get their own name,
