@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 21.2 · Dec 20';
+const BUILD = 'Build 22 · Dec 20';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -487,6 +487,7 @@ function updateMe(dt) {
     const ta = Math.atan2(v.y, v.x); if (!(p.up.rungun && S.phase === 'fight' && S.en.length)) p.aim += angDiff(p.aim, ta) * Math.min(1, dt * 14);
   }
   if (!riding) collideCircle(S.rm, p, p.r, false, S.doorOpen);
+  if (prisonOn()) { prisonMe(p, dt); return; }
   if (!p.moving && wasMoving) p.fireCd = Math.max(p.fireCd, .1);
   // auto fire when standing still
   p.fireCd -= dt;
@@ -843,7 +844,7 @@ function armorOf(e) { const t = e.t; if (t === 'truck' || t === 'panzer' || t ==
 function hitEnemy(e, d, src) {
   const dt0 = dmgType(src), ac = armorOf(e), raw = d;
   if (dt0 === 'boom') e.boomT = S.time;
-  d *= DMG_VS[dt0][ac];
+  d *= DMG_VS[dt0][ac] * bossArmor(e);
   if (S.me && S.me.cls === 'engineer' && (ac === 'armor' || ac === 'fort') && !(src && src.pet)) d *= 1.25;
   // close-quarters fighters slap a charge on armor every 3rd hit
   if (dt0 === 'melee' && ac !== 'inf' && ac !== 'air') { e.sat = (e.sat || 0) + 1; if (e.sat % 3 === 0) { d += raw * 2.4 * (1 + (metaStats().boom || 0)); boom(e.x, e.y, 22, true); addNum(e.x, e.y - e.r - 16, 'Charge!', '#ffb12b', true); } }
@@ -946,6 +947,7 @@ function planRoom() {
     for (let i = 0; i < adds; i++) { const s = freeSpot(80, H * .42, [SPAWN]); S.spawnQ.push({ t: 2, type: S.run.chap > 3 && i % 2 ? 'gunner' : 'grunt', x: s.x, y: s.y }); }
     return;
   }
+  if (S.pr) return;
   if (S.drv) { drvPlan(n); return; }
   if (S.rm.house) { housePlan(n); return; }
   if (S.esc) { escPlan(n); return; }
@@ -1110,12 +1112,12 @@ function updateEnemies(dt) {
         break;
       case 'fuhrer': bossFuhrer(e, p, toP, dt, slow, dp); break;
       case 'general': bossGeneral(e, p, toP, dt, slow, dp); break;
-      case 'dozer': bossDozer(e, p, toP, dt, slow); break;
+      case 'dozer': bossDozer(e, p, toP, dt, slow); bossSig(e, p, toP, dt); bossSigTick(e, dt); break;
       case 'truck': case 'panzer': case 'medicE': case 'sapper': case 'rkt': case 'moto': case 'smgE': case 'dogh': case 'engr': case 'para': case 'acar': case 'flak': case 'htrack': invEnemy(e, p, toP, dp, dt, slow); break;
       case 'mtn': case 'radio': case 'ghost': case 'kubel': case 'nebel': case 'tankette': newEnemyAI(e, p, toP, dp, dt, slow); break;
       case 'arty': artyAI(e, p, toP, dp, dt); break;
-      case 'walker': bossWalker(e, p, toP, dt, slow); break;
-      case 'gunship': bossGunship(e, p, toP, dt, slow); break;
+      case 'walker': bossWalker(e, p, toP, dt, slow); bossSig(e, p, toP, dt); bossSigTick(e, dt); break;
+      case 'gunship': bossGunship(e, p, toP, dt, slow); bossSig(e, p, toP, dt); bossSigTick(e, dt); break;
     }
     if (!d.fly) { if (!(e.ghostT > 0)) collideCircle(S.rm, e, e.r, false, false); } else { e.x = clamp(e.x, WALL + e.r, W - WALL - e.r); e.y = clamp(e.y, DOOR_Y + e.r, H - WALL - e.r); }
   }
@@ -1658,6 +1660,7 @@ function render() {
   // door
   if (S.doorOpen) { g.fillStyle = '#0d1009'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); const a = .5 + .5 * Math.sin(S.time * 5); g.fillStyle = `rgba(255,214,90,${.25 + a * .35})`; g.beginPath(); g.moveTo(180, 8); g.lineTo(194, 26); g.lineTo(166, 26); g.fill(); g.fillRect(172, 26, 16, 10); }
   else { g.fillStyle = '#3b3f35'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); g.strokeStyle = '#ffcf3a'; g.lineWidth = 5; for (let x = DOOR_X0 - 10; x < DOOR_X1; x += 16) { g.beginPath(); g.moveTo(Math.max(DOOR_X0, x), 30 - Math.max(0, DOOR_X0 - x)); g.lineTo(Math.min(DOOR_X1, x + 14), 16 + Math.max(0, x + 14 - DOOR_X1)); g.stroke(); } g.fillStyle = '#2a2d26'; g.fillRect(DOOR_X0, 36, DOOR_X1 - DOOR_X0, 8); }
+  drawPrison(g);
   // hazards
   for (const h of S.hz) {
     const k = clamp((S.time - h.t0) / (h.land - h.t0), 0, 1);
@@ -2030,7 +2033,7 @@ function advanceRoom(first) {
   S.roomCleared = false; S.waveT = 0; S.flow = null; S.flowT = 0; S.fightT = 0; S.paraDone = false;
   planRoom();
   setPhase('fight'); qteStart();
-  if (S.rm.boss) { const bt = S.spawnQ[0].type; toast((bt === 'general' || bt === 'fuhrer' ? CHAPS[S.run.chap - 1].gen : EN[bt].name) + '!', 2); sfx('bosshorn'); }
+  if (S.rm.boss) { const bt = S.spawnQ[0].type; if (!bossIntro()) toast((bt === 'general' || bt === 'fuhrer' ? CHAPS[S.run.chap - 1].gen : EN[bt].name) + '!', 2); sfx('bosshorn'); }
   else if (newStage) { toast('Stage ' + S.run.chap + '-' + S.run.stage + '. Checkpoint saved', 1.8); sfx('stageclr'); }
   else if (!newChap) toast('Round ' + S.run.chap + '-' + S.run.stage + '-' + S.run.room, 1.1);
   // a checkpoint at the start of every stage, and the stage's earnings go in the bank
@@ -2056,6 +2059,7 @@ function enterRoom() {
   startVehicle(me); S.rvT = {};
   if (me.dn) { me.dn = false; me.hp = Math.round(me.mhp * (.3 + (metaStats().revHp || 0))); toast('Back in the fight', 1.2); }
   driveStart(me);
+  me.prOut = false; me.prCk = false; me.prLit = 0; if (S.pr) { me.tankT = 0; me.veh = null; me.ride = false; }
   S.botPath = bfs(S.rm, [navCell(CXA, 30)]);
 }
 function setPhase(ph) {
@@ -2069,6 +2073,7 @@ function onPhase(old, ph) {
     if (old === 'fight' && S.rm && S.rm.boss) unlockFromBoss(S.run.chap, effStage());
     if (old === 'fight') { statAdd('rounds'); if (S.rm && S.rm.house) statAdd('houses'); if (S.cap && S.cap.done) statAdd('invasions'); if (S.esc && S.esc.done && !S.esc.dead) statAdd('convoys'); if (sabRound()) statAdd('sabotages'); if (vehRound()) statAdd('vehicles'); saveMeta(); }
     if (old === 'fight') { toast(S.rm && S.rm.boss ? 'Stage ' + S.run.chap + '-' + (S.run.stage || 1) + ' clear!' : 'Round clear!', 1.4); if (S.me && !S.me.dn) S.me.hp = Math.min(S.me.mhp, S.me.hp + S.me.mhp * (.1 + (metaStats().clearHeal || 0))); S.eb = []; S.hz = []; }
+    if (old === 'fight' && S.pr && prisonRound()) prisonReward();
     if (old === 'fight' && S.rm && S.rm.boss && !S.run.hold) { showMvp(); return; }
     setTimeout(maybePick, old === 'fight' ? 650 : 50);
   }
@@ -2190,7 +2195,7 @@ function hud(dt) {
   const boss = S.en.find(e => EN[e.t].boss && !e.spawnT);
   $('#bossBar').classList.toggle('on', !!boss);
   const C = S.cap; $('#capB').classList.toggle('on', !!C && S.phase === 'fight'); if (C) { $('#capU').style.width = Math.round(C.p * 100) + '%'; { const pre = C.pts ? 'Point ' + (C.i + 1) + ' of ' + C.pts.length + ' · ' : ''; $('#capT').textContent = C.done ? 'HQ taken!' : pre + (C.bossUp ? 'Destroy the ' + EN[invBossType()].name + ' to take the HQ' : C.contested ? 'Clear them out of the ring!' : C.p > 0 ? 'Capturing ' + Math.floor(C.p * 100) + '%' : 'Get to the ring to capture it'); } $('#capB').classList.toggle('hot', C.contested); }
-  if (boss) { $('#bossN').textContent = (boss.t === 'general' ? CHAPS[S.run.chap - 1].gen : EN[boss.t].name) + (boss.bph > 1 ? ' · Phase ' + Math.min(3, boss.bph === 4 ? 3 : boss.bph) : ''); $('#bossU').style.width = clamp(boss.hp / boss.mhp * 100, 0, 100) + '%'; }
+  if (boss) { $('#bossN').textContent = (boss.t === 'general' ? CHAPS[S.run.chap - 1].gen : bossTitle(boss.t, boss)) + (boss.bph > 1 ? ' · Phase ' + Math.min(3, boss.bph === 4 ? 3 : boss.bph) : ''); $('#bossU').style.width = clamp(boss.hp / boss.mhp * 100, 0, 100) + '%'; }
   const ms = [...S.mates.values()].filter(m => m.inGame);
   const html = ms.map(m => `<div class="mate${m.dn ? ' dn' : ''}">${esc(m.name)}<i${m.vp != null ? ' class="veh"' : ''}><u style="width:${m.vp != null ? m.vp : clamp(m.hp / (m.mhp || 1) * 100, 0, 100)}%"></u></i></div>`).join('');
   if ($('#mates').innerHTML !== html) $('#mates').innerHTML = html;
@@ -2228,6 +2233,7 @@ function botInput() {
   if (S.phase === 'door' && S.botPath) return p.y < 70 && p.x > DOOR_X0 + 8 && p.x < DOOR_X1 - 8 ? { x: (CXA - p.x) * .05, y: -1 } : followPath(p, S.botPath, CXA, -20);
   if (S.phase !== 'fight') return { x: 0, y: 0 };
   if (p.veh === 'run' && S.drv) return drvBot(p);
+  if (S.pr && !S.pr.done) return prisonBot(p);
   if (S.cap && !S.cap.done && dist2(p.x, p.y, S.cap.x, S.cap.y) < (S.cap.r * .55) ** 2) return invBot(p);
   // dodge incoming bullets
   let ax = 0, ay = 0;
@@ -2702,6 +2708,7 @@ function reviveRead(pr, m) {
 // ---------- squad ultimate: an artillery barrage once everyone's meter is full ----------
 function ultAdd(n) { const p = S.me; if (!p || p.dn) return; const was = p.ult || 0; p.ult = Math.min(100, was + n * (1 + (metaStats().ult || 0)) * (p.cls === 'radioman' ? 1.4 : 1)); if (was < 100 && p.ult >= 100) toast(S.net ? 'Your ultimate meter is full' : ultName(window.myUlt()) + ' ready!', 1.4); }
 function ultReady() {
+  if (typeof prisonOn === 'function' && prisonOn()) return false;
   if (!S.me || (S.me.ult || 0) < 100 || S.phase !== 'fight') return false;
   for (const m of S.mates.values()) if (m.inGame && !m.dn && (m.ult || 0) < 100) return false;
   return true;
@@ -3150,7 +3157,7 @@ const houseRound = () => !!(S.run && !S.run.hold && S.run.room === 3);
 const sabRound = () => !!(S.run && !S.run.hold && S.run.room === 4 && (S.run.stage || 1) % 2 === 1);
 const escRound = () => !!(S.run && !S.run.hold && S.run.room === 4 && (S.run.stage || 1) % 2 === 0);
 const ESC_K = 2;
-function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); }
+function modeArena() { if (invRound()) setArenaTall(INV_K); else if (escRound()) setArenaTall(ESC_K); else if (driveRound()) setArenaTall(DRV_K); else if (prisonRound()) setArenaTall(PR_K); }
 
 // ---------- house clearing: dark rooms off a long hallway, enemies waiting inside ----------
 function genHouseRoom(seed, chap) {
@@ -3309,10 +3316,10 @@ function escBot(p) {
 function modeSetup() {
   S.sab = null; S.escW = null;
   if (houseRound()) { S.rm = genHouseRoom(S.run.seed + (S.run.stage || 1) * 7919, S.run.chap); if (S.rm.house) setTimeout(() => toast('House to house! Clear every room. Stay sharp in the dark', 2.6), 60); }
-  escSetup(); driveSetup();
+  escSetup(); driveSetup(); prisonSetup();
 }
-function modeTick(dt) { sabTick(); escTick(dt); drvTick(dt); }
-const modeBlocksClear = () => !!(S.esc && !S.esc.done) || drvBlocks();
+function modeTick(dt) { sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); }
+const modeBlocksClear = () => !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks();
 
 // ---------- quick-time cutscenes ----------
 const QTE_KINDS = {
@@ -4815,3 +4822,204 @@ if (IS_GH) {
     }
   } catch (e) { }
 }
+// ===== Build 22: Prison break. Round 6 of stage 3 in every mission (not the final bunker).
+// You're caught and lose your gear: no guns, no perks firing, one hit and you're back in your cell.
+// Dodge machine gun lanes, sweeping spotlights and guard tower searchlights to the gate.
+// Make it out and you get a free upgrade. Every hazard runs off the round clock, so every phone sees
+// the same thing without sending anything, and each phone only checks its own soldier. =====
+const PR_K = 2;
+const prisonRound = () => !!(S.run && !S.run.hold && !S.run.war && S.run.room === 6 && (S.run.stage || 1) === 3 && !CHAPS[S.run.chap - 1].final);
+const prisonOn = () => !!(S.pr && !S.pr.done && S.phase === 'fight');
+function prisonSetup() {
+  S.pr = null; if (!prisonRound()) return;
+  const rm = S.rm, r = rng(rm.seed * 7 + 9091), chap = S.run.chap;
+  rm.prison = 1;
+  rm.obs = [];
+  const top = DOOR_Y + 120, bot = SPAWN.y - 110, lanes = [];
+  const kinds = ['mg', 'spot', 'mg', 'beam', 'mg', 'spot', 'beam', 'mg'];
+  let i = 0;
+  for (let y = bot; y >= top; y -= 112, i++) {
+    const k = i === 0 ? 'mg' : kinds[(i + Math.floor(r() * 3)) % kinds.length];
+    const L = { k, y, ph: r() * 3 };
+    if (k === 'mg') { L.dir = r() < .5 ? 1 : -1; L.v = 190 + chap * 9 + r() * 40; L.P = Math.max(1.35, 2.25 - chap * .06 - r() * .25); L.n = chap >= 6 ? 4 : 3; L.gap = .17; }
+    else if (k === 'spot') { L.n = chap >= 5 && r() < .6 ? 2 : 1; L.w = .7 + chap * .04 + r() * .3; L.rad = 46; }
+    else { L.side = r() < .5 ? -1 : 1; L.w = .8 + chap * .05 + r() * .35; L.amp = .5; }
+    lanes.push(L);
+  }
+  // crates on the safe strips between lanes, for looks only
+  for (let j = 0; j < lanes.length - 1; j++) {
+    const y = (lanes[j].y + lanes[j + 1].y) / 2;
+    for (const s of [-1, 1]) if (r() < .5) rm.obs.push({ x: Math.round(CXA + s * (60 + r() * (W / 2 - 110)) - 12), y: Math.round(y - 12), w: 24, h: 24, k: 2 });
+  }
+  buildNav(rm);
+  const mid = lanes[Math.floor(lanes.length / 2)];
+  S.pr = { lanes, done: false, t: 0, ckY: mid ? mid.y + 46 : null };
+  setTimeout(() => banner('Prison break!', 'No weapons. One hit and you\u2019re caught. Dodge your way to the gate'), 60);
+}
+const prT = () => (S.pr ? S.pr.t : 0);
+// machine gun bullets in a lane at time t: each burst fires from the wall and crosses the yard
+function prBullets(L, t, out) {
+  const x0 = L.dir > 0 ? WALL + 18 : W - WALL - 18, span = W - 2 * WALL - 36, travel = span / L.v;
+  const k0 = Math.floor((t - L.ph - travel - L.n * L.gap) / L.P), k1 = Math.floor((t - L.ph) / L.P);
+  for (let k = Math.max(0, k0); k <= k1; k++) for (let j = 0; j < L.n; j++) {
+    const tk = L.ph + k * L.P + j * L.gap, d = (t - tk) * L.v;
+    if (d < 0 || d > span) continue;
+    out.push({ x: x0 + L.dir * d, y: L.y, dir: L.dir });
+  }
+  return out;
+}
+function prSpots(L, t) {
+  const A = W / 2 - WALL - 50, out = [];
+  for (let i = 0; i < L.n; i++) out.push({ x: CXA + A * Math.sin(L.w * t + L.ph + i * Math.PI), y: L.y, r: L.rad });
+  return out;
+}
+function prBeam(L, t) {
+  const x = L.side < 0 ? WALL + 12 : W - WALL - 12, base = L.side < 0 ? 0 : Math.PI;
+  return { x, y: L.y, a: base + L.amp * Math.sin(L.w * t + L.ph), len: W - 2 * WALL - 20, half: .1 };
+}
+// my soldier during the break: move only. Called from updateMe in place of all shooting.
+function prisonMe(p, dt) {
+  const P = S.pr; if (!P) return;
+  P.t += dt;
+  p.dashT = 0; p.fireCd = Math.max(p.fireCd, .2);
+  if (p.prOut) return;
+  if (p.y < DOOR_Y + 85) { p.prOut = true; sfx('stageclr'); toast(S.net ? 'You\u2019re out! Waiting on your squad' : 'You\u2019re out!', 1.8); return; }
+  if (P.ckY && p.y < P.ckY - 10 && !p.prCk) { p.prCk = true; toast('Halfway! You\u2019ll restart here if you\u2019re caught', 1.6); }
+  if ((p.prSafe || 0) > S.time) return;
+  const t = P.t; let caught = false, lit = false;
+  for (const L of P.lanes) {
+    if (Math.abs(p.y - L.y) > 60) continue;
+    if (L.k === 'mg') { for (const b of prBullets(L, t, [])) if (dist2(b.x, b.y, p.x, p.y) < (p.r + 5) ** 2) caught = true; }
+    else if (L.k === 'spot') { for (const s of prSpots(L, t)) if (dist2(s.x, s.y, p.x, p.y) < (s.r - 4) ** 2) lit = true; }
+    else { const B = prBeam(L, t), dx = p.x - B.x, dy = p.y - B.y, d = Math.hypot(dx, dy); if (d < B.len && Math.abs(angDiff(B.a, Math.atan2(dy, dx))) < B.half + p.r / Math.max(30, d)) lit = true; }
+  }
+  p.prLit = lit ? (p.prLit || 0) + dt : 0;
+  if (lit && p.prLit > .32) caught = true;
+  if (caught) prisonCaught(p);
+}
+function prisonCaught(p) {
+  const P = S.pr; p.prLit = 0; p.prSafe = S.time + 1.2; p.prCaught = (p.prCaught || 0) + 1;
+  S.shake = 8; sfx('hurt'); burst(p.x, p.y, '#ffe9a8', 14);
+  toast(p.prCk ? 'Caught! Back to the halfway point' : 'Caught! Back to your cell', 1.6);
+  statAdd('caught', 1);
+  p.x = SPAWN.x + rnd(-40, 40); p.y = p.prCk && P.ckY ? P.ckY + 20 : SPAWN.y; p.aim = -Math.PI / 2;
+}
+// the host: the round ends when everyone still in the mission is through the gate
+function prisonTick(dt) {
+  const P = S.pr; if (!P || P.done) return;
+  if (S.harness && S.fightT > 75) { for (const q of playersAlive()) if (q === S.me) q.prOut = true; }
+  const me = S.me, meOut = !me || me.dn || me.prOut;
+  let allOut = meOut;
+  for (const m of S.mates.values()) if (m.inGame && !m.dn && m.x != null && m.y > DOOR_Y + 95) allOut = false;
+  if (allOut) { P.done = true; toast('Squad escaped!', 1.8); }
+}
+const prisonBlocks = () => !!(S.pr && !S.pr.done);
+// a free upgrade for getting out, on every phone, when the round is cleared
+function prisonReward() {
+  const p = S.me; if (!p || !S.pr) return;
+  p.prOut = false; p.prCk = false; p.prCaught = 0;
+  let id = null; try { const o = offerPicks(p); id = o && o[0]; } catch (e) { id = null; }
+  if (!id) return;
+  applyPick(p, id);
+  setTimeout(() => { banner('Escape bonus', (UP[id] ? UP[id].n : 'New upgrade') + ' is yours'); }, 300);
+}
+// test bots: wait on the safe strip until the lane above stays clear while crossing it
+function prisonBot(p) {
+  const P = S.pr; if (!P || p.prOut) return { x: (CXA - p.x) * .01, y: -1 };
+  const t = P.t, next = P.lanes.filter(L => L.y < p.y - 30).sort((a, b) => b.y - a.y)[0];
+  const inLane = P.lanes.find(L => Math.abs(L.y - p.y) <= 30);
+  if (inLane) return { x: 0, y: -1 };
+  if (!next) return { x: (CXA - p.x) * .01, y: -1 };
+  const spd = Math.max(60, pst(p).spd), tIn = Math.max(0, (p.y - next.y - 34) / spd), tOut = (p.y - next.y + 34) / spd;
+  const danger = tt => {
+    if (next.k === 'mg') return prBullets(next, tt, []).some(b => Math.abs(b.x - p.x) < 22);
+    if (next.k === 'spot') return prSpots(next, tt).some(s => Math.abs(s.x - p.x) < s.r + 16);
+    const B = prBeam(next, tt), d = Math.abs(p.x - B.x); return Math.abs(angDiff(B.a, Math.atan2(0, p.x - B.x))) < B.half + 16 / Math.max(30, d) + .05;
+  };
+  let bad = false; for (let k = tIn; k <= tOut + .1; k += .05) if (danger(t + k)) { bad = true; break; }
+  if (!bad) return { x: 0, y: -1 };
+  return { x: 0, y: 0 };
+}
+// 2D view (phones without 3D)
+function drawPrison(g) {
+  const P = S.pr; if (!P || P.done) return;
+  const t = P.t;
+  for (const L of P.lanes) {
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(WALL, L.y - 26, W - 2 * WALL, 52);
+    if (L.k === 'mg') {
+      const x0 = L.dir > 0 ? WALL + 6 : W - WALL - 6; g.fillStyle = '#5b5f55'; g.fillRect(x0 - 10, L.y - 10, 20, 20);
+      g.fillStyle = '#ffd36b'; for (const b of prBullets(L, t, [])) { g.beginPath(); g.arc(b.x, b.y, 5, 0, TAU); g.fill(); }
+    } else if (L.k === 'spot') {
+      for (const s of prSpots(L, t)) { g.fillStyle = 'rgba(255,240,170,.35)'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, TAU); g.fill(); }
+    } else {
+      const B = prBeam(L, t); g.fillStyle = 'rgba(255,240,170,.28)'; g.beginPath(); g.moveTo(B.x, B.y);
+      g.lineTo(B.x + Math.cos(B.a - B.half) * B.len, B.y + Math.sin(B.a - B.half) * B.len); g.lineTo(B.x + Math.cos(B.a + B.half) * B.len, B.y + Math.sin(B.a + B.half) * B.len); g.closePath(); g.fill();
+      g.fillStyle = '#5b5f55'; g.fillRect(B.x - 12, B.y - 12, 24, 24);
+    }
+  }
+}
+// ===== Build 22: every stage boss is one of a kind. Each mission's 4 stage bosses get their own name,
+// their own paint and two signature attacks on top of their vehicle's usual ones. No two bosses share
+// the same pair, so all 40 stage bosses play differently. The generals already learn and Hitler is Hitler. =====
+// names by vehicle, handed out in mission order so each one is used once
+const BOSS_NAMES = {
+  dozer: ['Iron Boar', 'Beach Breaker', 'Rubble King', 'Steeple Hammer', 'Snow Bear', 'Bridge Burner', 'Mill Grinder', 'Cobble Crusher', 'Steel Ogre', 'Rail Splitter', 'Granite Fist', 'Avenue Brute', 'Dock Kraken', 'Harbor Hammer', 'Gravel Gut', 'Old Rumble'],
+  walker: ['Hedge Cutter', 'Old Thunder', 'Mudlark', 'Brick Biter', 'Frostbite', 'White Widow', 'River Serpent', 'Iron Ferryman', 'Church Bell', 'Smokestack', 'Tunnel Rat', 'The Iron Choir', 'Depth Charge', 'Rust Bucket', 'Ditch Digger', 'Lead Wagon'],
+  gunship: ['The Tide Crusher', 'The Orchard Wolf', 'The Night Bell', 'The Black Pine', 'The Gray Heron', 'Hangar Hound', 'Sky Anvil', 'Propeller Pete', 'The Red Kite', 'The Lantern', 'The Last Gate', 'The Black Anchor', 'Storm Crow', 'Night Owl', 'Thunderbird', 'Iron Gull']
+};
+const BOSS_NAME_AT = (() => { const n = { dozer: 0, walker: 0, gunship: 0 }, out = {}; for (let c = 1; c <= 10; c++) for (let st = 1; st <= 4; st++) { const t = STAGE_BOSSES[(c + st) % 3]; out[c + ':' + st] = BOSS_NAMES[t][n[t]++ % BOSS_NAMES[t].length]; } return out; })();
+const BOSS_MOVES = {
+  nova: 'Shell ring', mines: 'Shell rain', volley: 'Rapid fire', reinforce: 'Reinforcements', flame: 'Flame spray',
+  cross: 'Cross barrage', armor: 'Armor up', smoke: 'Smoke and vanish', rage: 'Rage when hurt', wall: 'Bullet wall'
+};
+const BM_KEYS = Object.keys(BOSS_MOVES);
+// all 45 pairs of the 10 moves, shuffled once so neighbors differ
+const BOSS_PAIRS = (() => { const out = []; for (let i = 0; i < BM_KEYS.length; i++) for (let j = i + 1; j < BM_KEYS.length; j++) out.push([BM_KEYS[i], BM_KEYS[j]]); const r = rng(4242); for (let i = out.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [out[i], out[k]] = [out[k], out[i]]; } return out; })();
+const isStageBossT = t => t === 'dozer' || t === 'walker' || t === 'gunship';
+function bossProfile(chap, stage) {
+  if (chap < 1 || chap > 10 || stage < 1 || stage > 4) return null;
+  const idx = (chap - 1) * 4 + (stage - 1), pair = BOSS_PAIRS[idx % BOSS_PAIRS.length];
+  const hue = (idx * 137.508) % 360;
+  return { idx, name: BOSS_NAME_AT[chap + ':' + stage], moves: pair, tint: 'hsl(' + hue.toFixed(0) + ',45%,42%)' };
+}
+// the profile for a boss on the field right now (every phone works it out the same way)
+function bossOf(e) {
+  if (!e || !isStageBossT(e.t) || !S.run || S.run.hold || !S.rm || !S.rm.boss || S.cap) return null;
+  if ((S.run.stage || 1) >= stagesOf(S.run.chap, S.run.short)) return null;
+  return bossProfile(S.run.chap, S.run.stage || 1);
+}
+function bossTitle(t, e) {
+  const P = e ? bossOf(e) : (isStageBossT(t) && S.run && S.rm && S.rm.boss && !S.cap && (S.run.stage || 1) < stagesOf(S.run.chap, S.run.short) ? bossProfile(S.run.chap, S.run.stage || 1) : null);
+  return P ? P.name : EN[t] ? EN[t].name : t;
+}
+function bossIntro() {
+  const P = S.rm && S.rm.boss && S.spawnQ[0] && isStageBossT(S.spawnQ[0].type) && !S.cap && (S.run.stage || 1) < stagesOf(S.run.chap, S.run.short) ? bossProfile(S.run.chap, S.run.stage || 1) : null;
+  if (!P) return false;
+  banner(P.name, EN[S.spawnQ[0].type].name + ' · ' + P.moves.map(m => BOSS_MOVES[m]).join(' · '));
+  return true;
+}
+// the host: signature attacks, one every few seconds, alternating between the boss's two
+function bossSig(e, p, toP, dt) {
+  const P = bossOf(e); if (!P || e.spawnT > 0) return;
+  if (P.moves.includes('rage') && e.hp < e.mhp * .5 && !e.raged) { e.raged = 1; e.mk = Math.max(e.mk || 1, 1.35); e.elite = 1; addNum(e.x, e.y - 40, 'RAGE', '#ff5a3a', true); S.shake = Math.max(S.shake, 6); }
+  e.sgT = (e.sgT == null ? 3.5 : e.sgT) - dt * (e.raged ? 1.35 : 1);
+  if (e.sgQ) { e.sgQT -= dt; if (e.sgQT <= 0) { const q = e.sgQ.shift(); if (q) { q(); e.sgQT = e.sgQd || .12; } if (!e.sgQ.length) e.sgQ = null; } }
+  if (e.sgT > 0) return;
+  const act = P.moves.filter(m => m !== 'rage'); if (!act.length) return;
+  const m = act[(e.sgN = (e.sgN || 0) + 1) % act.length];
+  e.sgT = 5.2 + (e.mhp > 3000 ? 0 : .6);
+  const pl = playersAlive(); if (!pl.length) return;
+  const tgt = pl[Math.floor(R() * pl.length)];
+  if (m === 'nova') { e.sgQ = [0, 1].map(k => () => { for (let i = 0; i < 24; i++) shootEB(e.x, e.y, i * TAU / 24 + k * .13, 120, 1); }); e.sgQT = 0; e.sgQd = .35; }
+  else if (m === 'mines') { for (let i = 0; i < 6; i++) lobShell(e.x, e.y, tgt.x + rnd(-110, 110), tgt.y + rnd(-110, 110), 34, 1.1 + i * .12); }
+  else if (m === 'volley') { e.sgQ = Array.from({ length: 6 }, () => () => { const a = Math.atan2(tgt.y - e.y, tgt.x - e.x); shootEB(e.x, e.y, a + rnd(-.06, .06), 300, 2); }); e.sgQT = 0; e.sgQd = .12; }
+  else if (m === 'reinforce') { if (S.en.length < 9) for (let i = 0; i < 3; i++) { const a = i * TAU / 3, x = clamp(e.x + Math.cos(a) * 60, WALL + 20, W - WALL - 20), y = clamp(e.y + Math.sin(a) * 60, DOOR_Y + 30, H - 60); const g = spawnEnemy(S.run.chap > 4 && i === 0 ? 'smgE' : 'grunt', x, y, true); g.hp = g.mhp = Math.round(g.mhp * .8); } toast(P.name + ' called for help!', 1.4); }
+  else if (m === 'flame') { e.sgQ = [0, 1, 2].map(() => () => { const a = Math.atan2(tgt.y - e.y, tgt.x - e.x); for (let i = 0; i < 9; i++) shootEB(e.x, e.y, a - .5 + i * .125, 150, 0); }); e.sgQT = 0; e.sgQd = .3; }
+  else if (m === 'cross') { for (let i = -2; i <= 2; i++) { lobShell(e.x, e.y, tgt.x + i * 46, tgt.y, 30, 1.2 + Math.abs(i) * .1); if (i) lobShell(e.x, e.y, tgt.x, tgt.y + i * 46, 30, 1.2 + Math.abs(i) * .1); } }
+  else if (m === 'armor') { e.armT = S.time + 3.2; addNum(e.x, e.y - 40, 'ARMOR UP', '#cfd6dc', true); sfx('clank'); }
+  else if (m === 'smoke') { for (let i = 0; i < 10; i++) burst(e.x + rnd(-40, 40), e.y + rnd(-40, 40), '#9a9a9a', 3); e.hid = 1; e.hidT = S.time + 2.4; const nx = e.x < CXA ? CXA + rnd(60, W / 2 - 80) : CXA - rnd(60, W / 2 - 80); e.x = clamp(nx, WALL + 40, W - WALL - 40); }
+  else if (m === 'wall') { const a = Math.atan2(tgt.y - e.y, tgt.x - e.x), gap = Math.floor(R() * 14) + 3; for (let i = 0; i < 20; i++) if (i !== gap && i !== gap + 1) shootEB(e.x, e.y, a - 1.2 + i * .126, 125, 0); }
+}
+// called every frame for each boss on the host, after its own attacks
+function bossSigTick(e, dt) { if (e.hidT && S.time > e.hidT) { e.hid = 0; e.hidT = 0; } }
+const bossArmor = e => (e.armT && S.time < e.armT ? .25 : 1);

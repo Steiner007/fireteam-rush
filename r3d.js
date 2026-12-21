@@ -762,6 +762,19 @@ function takeEnemy(t, kind, foot) {
   if (o) resetActor(o); else { o = makeEnemy(t, kind, foot); o.poolKey = k; }
   return o;
 }
+// one of a kind paint for a stage boss: blend its body colors toward the boss's own color
+// (enemy materials are already this actor's own copies, so changing them touches nobody else)
+const tintTmp = new THREE.Color();
+function tintActor(o, tint) {
+  const key = tint || '';
+  if ((o.tintK || '') === key) return;
+  o.tintK = key; if (tint) tintTmp.set(tint);
+  o.root.traverse(m => {
+    if (!m.isMesh || !m.material || !m.material.isMeshStandardMaterial || m.material.transparent) return;
+    if (!m.userData.c0) m.userData.c0 = m.material.color.clone();
+    m.material.color.copy(m.userData.c0); if (tint) m.material.color.lerp(tintTmp, .45);
+  });
+}
 function giveBack(o) {
   scene.remove(o.root);
   if (!o.poolKey) return;
@@ -1294,6 +1307,8 @@ const P_SHIELD = pool(new THREE.SphereGeometry(1.7, 20, 14), new THREE.MeshBasic
 const P_DROP = pool(roundedBox(1.1, .9, 1.1, .12), M('#6b7d3a', { emissive: 0x332200 }), 20);
 const P_LANE = pool(G.plane, glow(0xff3b2f, .28), 20);
 const P_MARK = pool(G.ring, glow(0xff3b2f, .8), 40);
+const P_PRL = pool(G.plane, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .16, depthWrite: false }), 30), P_PRE = pool(G.plane, glow(0xff5a3a, .35), 60);
+const P_SPOT = pool(G.disc, glow(0xfff0a8, .38), 24), P_SPOTR = pool(G.ring, glow(0xfff6c8, .7), 24), P_BEAM = pool(G.plane, glow(0xfff0a8, .26), 60);
 const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), vv = new THREE.Vector3(), ss = new THREE.Vector3(), ee = new THREE.Euler(), cc = new THREE.Color();
 function put(im, x, y, z, s, yaw, sx, sz, color, pitch) {
   if (im.count >= im.instanceMatrix.count) return;
@@ -1308,7 +1323,7 @@ const P_SCORCH = pool(G.disc, new THREE.MeshBasicMaterial({ color: 0x1b1612, tra
 const P_MUZ = pool(new THREE.OctahedronGeometry(1, 0), glow(0xffe08a, .9), 60);
 const P_COIN = pool(new THREE.CylinderGeometry(.32, .32, .08, 16).rotateX(Math.PI / 2), M('#ffcc33', { metalness: .7, roughness: .25, emissive: 0x332200 }), 130);
 const P_ALERT = pool(new THREE.CapsuleGeometry(.12, .4, 3, 8), glow(0xff3b2f), 30), P_ALERTD = pool(new THREE.SphereGeometry(.14, 8, 6), glow(0xff3b2f), 30);
-const ALL_POOLS = [P_SHOCK, P_COIN, P_ALERT, P_ALERTD, P_CASE, P_DUST, P_SCORCH, P_MUZ, P_BUL, P_PEL, P_ROCK, P_FLAME, P_EB0, P_EB1, P_EB2, P_EBH, P_SPARK, P_SCRAP, P_BOOM, P_SMOKE, P_GREN, P_SHELL, P_HZ, P_HZF, P_HZK, P_ORB, P_ELITE, P_RV, P_CAP, P_CAPF, P_WX, P_SLASH, P_DRONE, P_SHIELD, P_DROP, P_LANE, P_MARK];
+const ALL_POOLS = [P_PRL, P_PRE, P_SPOT, P_SPOTR, P_BEAM, P_SHOCK, P_COIN, P_ALERT, P_ALERTD, P_CASE, P_DUST, P_SCORCH, P_MUZ, P_BUL, P_PEL, P_ROCK, P_FLAME, P_EB0, P_EB1, P_EB2, P_EBH, P_SPARK, P_SCRAP, P_BOOM, P_SMOKE, P_GREN, P_SHELL, P_HZ, P_HZF, P_HZK, P_ORB, P_ELITE, P_RV, P_CAP, P_CAPF, P_WX, P_SLASH, P_DRONE, P_SHIELD, P_DROP, P_LANE, P_MARK];
 
 // guns you pick up during a run show on the soldier. The first extra gun goes in the free hand
 // (double guns always do); any others ride on the back (sniper) or over the shoulder (launcher).
@@ -1541,7 +1556,9 @@ R3D.frame = (S, V, CH, EN) => {
       const cu = mine ? (window.myCust ? window.myCust(p.cls) : 0) : (p.cust | 0);
       const k2 = k + ':' + p.cls + ':' + (p.wp || '') + ':' + lk + ':' + gk + ':' + cu, a = getActor(k2, () => makeSoldier(p.cls, p.wp, lk, gk, cu)); live.add(k2);
       animSoldier(a.o, dt, { x: wx(p.x), z: wz(p.y), aim: p.aim, moving: mine ? p.moving : null, shots: p.shots, hp: p.hp, dn: p.dn, iframe: mine ? p.iframe : 0 });
-      extraGuns(a.o, p.up || {}, p.wp); upgradeLook(a.o, p.upc | 0);
+      const jail = !!(S.pr && !S.pr.done && S.phase === 'fight');
+      if (!jail) extraGuns(a.o, p.up || {}, p.wp); upgradeLook(a.o, p.upc | 0);
+      if (a.o.gunMount) a.o.gunMount.visible = !jail; if (a.o.extra) for (const kx in a.o.extra) if (a.o.extra[kx] && a.o.extra[kx].visible != null && jail) a.o.extra[kx].visible = false;
       if (p.ride && S.drv) { // standing in the truck bed
         let px = p.x, py = p.y;
         if (!mine && typeof drvTruck === 'function') { const T = drvTruck(), i = drvRiders().indexOf(p.peer); if (T && i >= 0) { const sp = seatPos(T, i); px = sp.x; py = sp.y; } }
@@ -1571,6 +1588,7 @@ R3D.frame = (S, V, CH, EN) => {
     const foot = (e.t === 'fuhrer' || e.t === 'general') && e.st >= 5, k = 'e' + e.id + (foot ? 'f' : ''); live.add(k);
     const a = getActor(k, () => takeEnemy(e.t, e.t === 'general' ? 'g' + (S.run.chap - 1) : kind, foot));
     if (e._recoil) { a.o.recoil = 1; e._recoil = 0; if (!EN[e.t].fly && a.o.kind !== 'person') muzzles.push({ x: wx(e.x) + Math.cos(e.ang || 0) * e.r * U * 1.6, z: wz(e.y) + Math.sin(e.ang || 0) * e.r * U * 1.6, y: EN[e.t].boss ? 2.6 : 1.3, t: 0 }); }
+    { const BP = typeof bossOf === 'function' ? bossOf(e) : null; tintActor(a.o, BP ? BP.tint : null); }
     animEnemy(a.o, e, dt, S.time);
     a.e = e;
   }
@@ -1605,6 +1623,26 @@ R3D.frame = (S, V, CH, EN) => {
     const k = Math.max(0, Math.min(1, (S.time - h.t0) / (h.land - h.t0))), r = h.r * U;
     put(P_HZ, wx(h.x), .06, wz(h.y), r); put(P_HZF, wx(h.x), .05, wz(h.y), r); put(P_HZK, wx(h.x), .07, wz(h.y), r * k);
     put(P_SHELL, wx(h.sx + (h.x - h.sx) * k), 1 + Math.sin(k * Math.PI) * 9, wz(h.sy + (h.y - h.sy) * k), 1);
+  }
+  // prison break: machine gun lanes, spotlights and tower searchlights
+  if (S.pr && !S.pr.done && typeof prBullets === 'function') {
+    const P = S.pr, t = P.t, pk = (CH[S.run.chap - 1] || {}).kind;
+    P.lanes.forEach((L, i) => {
+      put(P_PRL, 0, .03, wz(L.y), 1, 0, (W - 2 * WALL) * U, 5.4);
+      const ec = L.k === 'mg' ? '#ff5a3a' : '#ffe08a'; put(P_PRE, 0, .035, wz(L.y - 27), 1, 0, (W - 2 * WALL) * U, .12, ec); put(P_PRE, 0, .035, wz(L.y + 27), 1, 0, (W - 2 * WALL) * U, .12, ec);
+      if (L.k === 'mg') {
+        const k = 'prt' + i; live.add(k); const a = getActor(k, () => makeNest(pk)), x0 = L.dir > 0 ? WALL + 6 : W - WALL - 6;
+        a.o.root.position.set(wx(x0), 0, wz(L.y)); a.o.root.rotation.y = yawOf(L.dir > 0 ? 0 : Math.PI);
+        for (const b of prBullets(L, t, [])) { put(P_EB2, wx(b.x), 1.2, wz(b.y), 1, yawOf(b.dir > 0 ? 0 : Math.PI)); put(P_EBH, wx(b.x), 1.2, wz(b.y), .55); }
+      } else if (L.k === 'spot') {
+        for (const sp of prSpots(L, t)) { put(P_SPOT, wx(sp.x), .05, wz(sp.y), sp.r * U); put(P_SPOTR, wx(sp.x), .07, wz(sp.y), sp.r * U); }
+      } else {
+        const B = prBeam(L, t), k = 'prb' + i; live.add(k); const a = getActor(k, () => makeNest(pk));
+        a.o.root.position.set(wx(B.x), 0, wz(B.y)); a.o.root.rotation.y = yawOf(B.a);
+        for (let j = 0; j < 6; j++) { const f0 = j / 6, f1 = (j + 1) / 6, fm = (f0 + f1) / 2, d = B.len * fm; put(P_BEAM, wx(B.x + Math.cos(B.a) * d), .05 + j * .002, wz(B.y + Math.sin(B.a) * d), 1, yawOf(B.a), Math.max(.4, 2 * Math.tan(B.half) * d * U), B.len * U / 6); }
+        put(P_SPOT, wx(B.x), .06, wz(B.y), 1.4);
+      }
+    });
   }
   for (const c of S.coins || []) put(P_COIN, wx(c.x), .35 + (c.t < .45 ? Math.sin(c.t / .45 * Math.PI) * 1.2 : .1 * Math.sin(S.time * 6 + c.x)), wz(c.y), 1, S.time * 5 + c.x);
   for (const e of S.en) if (!e.spawnT && ((e.t === 'grunt' && e.st === 1) || (e.t === 'rusher' && e.st === 1) || (e.t === 'officer' && e.st === 1))) { const h = e.t === 'rusher' ? 2.4 : 4.6; put(P_ALERT, wx(e.x), h + .35, wz(e.y), 1); put(P_ALERTD, wx(e.x), h - .35, wz(e.y), 1); }
