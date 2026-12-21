@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 32 · Dec 21';
+const BUILD = 'Build 33 · Dec 21';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -5825,7 +5825,7 @@ function pboxOpen() {
 function pboxDraw2D(g) { const B = S.pbox; if (!B) return; const k = 1 + Math.sin(S.time * 5) * .08; g.save(); g.translate(B.x, B.y); g.scale(k, k); g.fillStyle = '#8a6a3a'; g.fillRect(-12, -12, 24, 24); g.fillStyle = '#ffd65a'; g.fillRect(-12, -3, 24, 6); g.fillRect(-3, -12, 6, 24); g.restore(); }
 // ===== Build 32 =====
 // 1. Ascendancy tokens: a rare drop (0.5% of your kills). Spend them on 3 ascendancy tiers per soldier
-//    (50, 100 and 200 tokens). Each tier is a strong bonus of its own for that soldier: stats plus upgrades you start every run with.
+//    (1 token plus 50, 100 or 200 coins, Build 33). Each tier is a strong bonus of its own for that soldier: stats plus upgrades you start every run with.
 // 2. Area level: every room (or Hold the Line wave) is one area level. Enemy health goes up 1% per level.
 // 3. Every 5 area levels you pick 1 of 3 buffs for the enemy. Harder buffs pay more coins and XP for the rest of the run.
 // 4. Once a zone is cleared you walk 3 times faster to the exit.
@@ -5886,16 +5886,16 @@ function ascRoll(e) {
 }
 function ascHtml(id) {
   const L = ASC[id]; if (!L) return '';
-  const n = ascTier(id), next = n < 3 ? ASC_COST[n] : 0, can = n < 3 && ascTok() >= next && isUnlocked(id);
-  return `<div class="ascB"><div class="ascH"><b>Ascendancy</b><span>💠 ${ascTok()} token${ascTok() === 1 ? '' : 's'}</span></div>` +
-    L.map((T, i) => `<div class="ascT${i < n ? ' on' : ''}"><i>${i < n ? '✓' : 'Tier ' + (i + 1)}</i><div><b>${T[0]}</b><small>${T[1]}</small></div><em>${i < n ? 'Active' : '💠 ' + ASC_COST[i]}</em></div>`).join('') +
-    (n < 3 ? `<button id="bAsc" ${can ? '' : 'disabled'}>Ascend to tier ${n + 1} · 💠 ${next}</button><p class="muted ascN">Tokens drop from 1 in 200 enemies you take down.</p>` : '<p class="muted ascN">Fully ascended.</p>') + '</div>';
+  const n = ascTier(id), next = n < 3 ? ASC_COST[n] : 0, can = n < 3 && ascTok() >= 1 && (META.coins | 0) >= next && isUnlocked(id);
+  return `<div class="ascB"><div class="ascH"><b>Ascendancy</b><span>💠 ${ascTok()} · 🪙 ${(META.coins | 0).toLocaleString()}</span></div>` +
+    L.map((T, i) => `<div class="ascT${i < n ? ' on' : ''}"><i>${i < n ? '✓' : 'Tier ' + (i + 1)}</i><div><b>${T[0]}</b><small>${T[1]}</small></div><em>${i < n ? 'Active' : '💠 1 + 🪙 ' + ASC_COST[i]}</em></div>`).join('') +
+    (n < 3 ? `<button id="bAsc" ${can ? '' : 'disabled'}>Ascend to tier ${n + 1} · 💠 1 + 🪙 ${next}</button><p class="muted ascN">Tokens drop from 1 in 200 enemies you take down.</p>` : '<p class="muted ascN">Fully ascended.</p>') + '</div>';
 }
 function ascBind(id) {
   const b = document.getElementById('bAsc'); if (!b) return;
   b.onclick = () => {
-    const n = ascTier(id), c = ASC_COST[n]; if (n >= 3 || ascTok() < c || !isUnlocked(id)) return;
-    META.at = ascTok() - c; META.asc = META.asc || {}; META.asc[id] = n + 1; saveMeta(); sfx('stageclr');
+    const n = ascTier(id), c = ASC_COST[n]; if (n >= 3 || ascTok() < 1 || (META.coins | 0) < c || !isUnlocked(id)) return;
+    META.at = ascTok() - 1; META.coins -= c; META.asc = META.asc || {}; META.asc[id] = n + 1; saveMeta(); sfx('stageclr');
     toast(CLASSES[id].name + ' ascended: ' + ASC[id][n][0] + '!', 2.4); showClsInfo();
   };
 }
