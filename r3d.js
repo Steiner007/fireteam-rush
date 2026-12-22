@@ -22,6 +22,7 @@ if (!renderer) { glc.remove(); throw new Error('no webgl'); }
 // Build 30: if the phone drops the 3D view (it can when memory runs low), draw the flat 2D view until 3D comes back instead of a blank white screen
 glc.addEventListener('webglcontextlost', e => { e.preventDefault(); R3D.lost = true; R3D.lostN = (R3D.lostN || 0) + 1; }, false);
 glc.addEventListener('webglcontextrestored', () => { R3D.lost = false; }, false);
+R3D.keys = () => [...actors.keys()];
 R3D.info = () => { const i = renderer.info; return { geo: i.memory.geometries, tex: i.memory.textures, prog: (i.programs || []).length, calls: i.render.calls, tris: i.render.triangles }; };
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
@@ -1059,7 +1060,7 @@ function roundRect(w, h, r) { const s = new THREE.Shape(), x = -w / 2, y = -h / 
 let lastKind = '';
 function buildRoom(S, CH) {
   const rm = S.rm, P = CH[S.run.chap - 1], kind = P.kind || 'beach';
-  const key = rm.seed + ':' + rm.g + ':' + S.run.chap + ':' + AR().W + ':' + (rm.ver || 0);
+  const key = rm.seed + ':' + rm.g + ':' + S.run.chap + ':' + AR().W + 'x' + AR().H + ':' + (rm.ver || 0) + ':' + (rm.inv ? 'i' : rm.house ? 'h' : rm.hold ? 'd' : rm.drive ? 'r' : '');
   if (key === roomKey) return false; roomKey = key;
   disposeRoom();
   scorches.length = 0; casings.length = 0; dusts.length = 0;
@@ -1067,7 +1068,7 @@ function buildRoom(S, CH) {
   setLook(kind);
   const AW = AR().W, AH = AR().H, hw = AW * U / 2, hh = AH * U / 2;
   // ground: smooth painted terrain (1 canvas pixel per game pixel keeps the upload small)
-  if (groundCanvas.width !== AW || groundCanvas.height !== AH) { groundCanvas.width = AW; groundCanvas.height = AH; }
+  if (groundCanvas.width !== AW || groundCanvas.height !== AH) { groundCanvas.width = AW; groundCanvas.height = AH; groundTex.dispose(); } // Build 36: a new size needs a fresh GPU texture, or the old one stays stretched over the map
   const g = groundCanvas.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0);
   window.paintGround(g, rm, S.run.chap);
   groundTex.needsUpdate = true;
@@ -1617,7 +1618,7 @@ R3D.frame = (S, V, CH, EN) => {
       const lk = mine ? (window.myLook ? window.myLook() : 0) : (p.look | 0);
       const gk = mine ? (window.myGear ? window.myGear() : 0) : (p.gear | 0);
       const cu = mine ? (window.myCust ? window.myCust(p.cls) : 0) : (p.cust | 0);
-      const k2 = k + ':' + p.cls + ':' + (p.wp || '') + ':' + lk + ':' + gk + ':' + cu, a = getActor(k2, () => makeSoldier(p.cls, p.wp, lk, gk, cu)); live.add(k2);
+      const wpv = p.ride ? 'bar' : p.wp, k2 = k + ':' + p.cls + ':' + (wpv || '') + ':' + lk + ':' + gk + ':' + cu, a = getActor(k2, () => makeSoldier(p.cls, wpv, lk, gk, cu)); live.add(k2);
       animSoldier(a.o, dt, { x: wx(p.x), z: wz(p.y), aim: p.aim, moving: mine ? p.moving : null, shots: p.shots, hp: p.hp, dn: p.dn, iframe: mine ? p.iframe : 0 });
       const jail = !!(S.pr && !S.pr.done && S.phase === 'fight');
       if (!jail) extraGuns(a.o, p.up || {}, p.wp); upgradeLook(a.o, p.upc | 0); if (a.o.baseS == null) a.o.baseS = a.o.root.scale.x; a.o.root.scale.setScalar(a.o.baseS * (p.up && p.up.giantx ? 1.3 : 1));
