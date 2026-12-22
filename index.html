@@ -283,6 +283,7 @@ button.danger{background:linear-gradient(#c84a3a,#8a2a1e)!important;color:#fff!i
 #ultM.full u{box-shadow:0 0 10px #ffd65a}
 #ultB{display:none;position:fixed;left:12px;top:calc(var(--st,0px) + 78px);z-index:30;font-size:16px;background:linear-gradient(#ffcf4a,#e08a1a);color:#2a1a04;font-weight:800;border:2px solid #fff6;border-radius:14px;padding:9px 14px;box-shadow:0 0 18px #ffb43a;animation:pulse 1s infinite alternate}
 #ultB.on{display:block}
+#fireB{display:none;position:fixed;right:18px;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);z-index:30;width:96px;height:96px;border-radius:50%;font:800 22px "Barlow Condensed",sans-serif;letter-spacing:1px;color:#fff;background:radial-gradient(circle at 50% 40%,#e0523a,#9a2414);border:3px solid #fff8;box-shadow:0 6px 0 #0006;touch-action:none;user-select:none;-webkit-user-select:none}#fireB.on{display:block}#fireB.dn{transform:scale(.93);background:radial-gradient(circle at 50% 40%,#ff7a5a,#c03018)}
 body.ultOn #capB{top:calc(var(--st,0px) + 128px)}
 @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.07)}}
 .rvL{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--st,0px) + 120px);background:#1f6a2acc;color:#fff;padding:6px 12px;border-radius:10px;font-weight:700;display:none}
@@ -336,6 +337,7 @@ body.ultOn #capB{top:calc(var(--st,0px) + 128px)}
 #ovBox{background:#1f2616;border:2px solid #ffffff22;border-radius:18px;padding:16px;width:100%;max-width:420px;max-height:100%;overflow-y:auto;text-align:center}
 #ovBox .row{display:grid;gap:10px;margin-top:12px}
 .picks{display:grid;gap:10px;margin-top:10px}
+.picks.ban .pk{border-color:#e05a4a;background:#e05a4a22}
 .pk{display:grid;grid-template-columns:56px 1fr;gap:12px;align-items:center;text-align:left;background:#ffffff10;border:2px solid #ffffff1c;border-bottom:4px solid #0005;border-radius:14px;padding:10px 12px;min-height:72px}
 .pk canvas{width:56px;height:56px}
 .pk b{display:block;font-size:22px}

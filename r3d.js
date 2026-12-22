@@ -1620,7 +1620,7 @@ R3D.frame = (S, V, CH, EN) => {
       const k2 = k + ':' + p.cls + ':' + (p.wp || '') + ':' + lk + ':' + gk + ':' + cu, a = getActor(k2, () => makeSoldier(p.cls, p.wp, lk, gk, cu)); live.add(k2);
       animSoldier(a.o, dt, { x: wx(p.x), z: wz(p.y), aim: p.aim, moving: mine ? p.moving : null, shots: p.shots, hp: p.hp, dn: p.dn, iframe: mine ? p.iframe : 0 });
       const jail = !!(S.pr && !S.pr.done && S.phase === 'fight');
-      if (!jail) extraGuns(a.o, p.up || {}, p.wp); upgradeLook(a.o, p.upc | 0);
+      if (!jail) extraGuns(a.o, p.up || {}, p.wp); upgradeLook(a.o, p.upc | 0); if (a.o.baseS == null) a.o.baseS = a.o.root.scale.x; a.o.root.scale.setScalar(a.o.baseS * (p.up && p.up.giantx ? 1.3 : 1));
       if (a.o.gunMount) a.o.gunMount.visible = !jail; if (a.o.extra) for (const kx in a.o.extra) if (a.o.extra[kx] && a.o.extra[kx].visible != null && jail) a.o.extra[kx].visible = false;
       if (p.ride && S.drv) { // standing in the truck bed
         let px = p.x, py = p.y;
@@ -1635,7 +1635,7 @@ R3D.frame = (S, V, CH, EN) => {
   // dogs and squadmates that fight beside a player
   for (const [k, p] of players) for (let i = 0; i < (p.pets || []).length; i++) {
     const q = p.pets[i], kk = k + ':pet' + i + q.t; live.add(kk);
-    const a = getActor(kk, () => q.t === 'dog' ? makeDog(true) : makeSoldier('rifle', 'carbine'));
+    const a = getActor(kk, () => q.t === 'dog' ? makeDog(true) : q.t === 'medb' ? makeSoldier('medic', 'thompson') : q.t === 'mgb' ? makeSoldier('mg', 'bar') : q.t === 'para' ? makeSoldier('para', 'thompson') : makeSoldier('rifle', 'carbine'));
     if (q.t === 'dog') animEnemy(a.o, { x: q.x, y: q.y, ang: q.a, st: q.st === 1 ? 1 : 0, flash: 0, t: 'rusher', hp: 1 }, dt, S.time);
     else animSoldier(a.o, dt, { x: wx(q.x), z: wz(q.y), aim: q.a, moving: !!q.mv, shots: q.shots || 0, hp: 1, dn: false, iframe: 0 });
   }
