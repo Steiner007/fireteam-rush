@@ -346,7 +346,11 @@ const CLS_LOOK = {
   cook: { hat: 'chef', hatCol: '#f4f4f0', uni: '#8a8a64', dk: '#5a5a40', apron: true, belly: true },
   bugler: { hat: 'fieldcap', hatCol: '#8a7f58', uni: '#80884e', dk: '#50572d', bugle: true },
   grandpa: { hat: 'fieldcap', hatCol: '#6e7254', uni: '#7a7e5a', dk: '#4c4e38', mustache: '#d8d8d0', glasses: true, skin: '#f0c8a0' },
-  lucky: { hat: 'boonie', hatCol: '#4e7030', uni: '#6f8a4a', dk: '#43562c', clover: true }
+  lucky: { hat: 'boonie', hatCol: '#4e7030', uni: '#6f8a4a', dk: '#43562c', clover: true },
+  commando: { hat: 'watch', hatCol: '#22261e', uni: '#4a5238', dk: '#2e3424', paint: true, sheath: true, gloves: '#2a2a22' },
+  tanker: { hat: 'fieldcap', hatCol: '#5a4a32', uni: '#6a6248', dk: '#443e2c', goggles: '#9fd8ff', gloves: '#4a3a2e', pads: true },
+  chaplain: { hat: 'fieldcap', hatCol: '#5a5f44', uni: '#7a7e5c', dk: '#4c4f38', armband: '#d8c070' },
+  sergeant: { hat: 'm1', hatCol: '#56603a', uni: '#7a8448', dk: '#4c5428', bandolier: true, strap: true, radio: true }
 };
 // gear the player has on, packed into one number so squadmates can see it too
 const GEAR_VIS = { h: [null, 'm1helm', 'parahelm'], v: [null, 'jacket', 'flak', 'trenchcoat'], b: [null, 'jump', 'combat'], p: [null, 'ammo', 'tnt', 'medbag'] };
@@ -452,6 +456,10 @@ function makeTrooper(t, kind) {
   if (t === 'mortar') return makePerson(Object.assign(base, { gun: 'stick', scale: 1.8 }));
   if (t === 'heavy') return makePerson(Object.assign(base, { gun: 'mg', scale: 2.35, pack: 'ammo', strap: true, vest: true }));
   if (t === 'officer') return makePerson(Object.assign(base, { gun: 'pistol', helm: 'cap', helmCol: snow ? '#d8dde0' : '#6e756c', coat: true, pack: null, strap: true }));
+  // Build 39 enemies
+  if (t === 'shotE') return makePerson(Object.assign(base, { gun: 'shotgun', helm: 'stahl', bandolier: true, scale: 1.8 }));
+  if (t === 'sturm') return makePerson(Object.assign(base, { gun: 'smg', helm: 'stahl', pads: true, strap: true, pack: null, scale: 1.74 }));
+  if (t === 'kommando') return makePerson(Object.assign(base, { gun: 'knife', uni: snow ? '#dfe3e5' : '#3c4236', dk: snow ? '#b8bcbe' : '#262a22', helm: 'watch', helmCol: '#1e221c', paint: true, pack: null, pouches: false, scale: 1.72 }));
   if (t === 'smgE') return makePerson(Object.assign(base, { gun: 'smg', pack: null, pouches: true, strap: true, scale: 1.75 }));
   if (t === 'para') return makePerson(Object.assign(base, { gun: 'smg', helm: 'parahelm', helmCol: snow ? '#e8ecef' : '#5a5f58', pack: 'german', strap: true, tallBoots: false, scale: 1.75 }));
   if (t === 'dogh') return makePerson(Object.assign(base, { gun: 'pistol', helm: 'cap', helmCol: snow ? '#d8dde0' : '#5c625a', coat: true, pack: null, scale: 1.75 }));
@@ -558,6 +566,14 @@ function makeDog(friend) {
   root.scale.setScalar(1.6);
   const o = { root, body, kind: 'dog', parts: { core, head, jaw, tail, legs }, t: Math.random() * 10, recoil: 0, hurt: 0, px: null, pz: null, speed: 0 };
   o.flash = flashable(root); return o;
+}
+function makeCage() {
+  const root = new THREE.Group(), bar = M('#4a4d50', { roughness: .45, metalness: .55 }), wood = M('#6b4a2a', { roughness: .8 });
+  mesh(G.box, wood, 2.2, .12, 2.2, 0, .06, 0, root); mesh(G.box, wood, 2.2, .12, 2.2, 0, 2.1, 0, root);
+  for (let i = 0; i < 6; i++) for (const s2 of [-1, 1]) { mesh(G.cyl, bar, .05, 2.0, .05, -1.05 + i * .42, 1.08, s2 * 1.05, root); mesh(G.cyl, bar, .05, 2.0, .05, s2 * 1.05, 1.08, -1.05 + i * .42, root); }
+  const pow = makePerson({ uni: '#6b7d3a', dk: '#3d4a22', helm: 'fieldcap', helmCol: '#6b7a44', face: 'happy', gun: 'pistol', boots: '#5a3a22' }); pow.root.scale.setScalar(1.6); root.add(pow.root); pow.root.rotation.y = Math.PI;
+  root.scale.setScalar(1.3);
+  return { root, kind: 'cage' };
 }
 function makePlane() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); blob(root, 1);
@@ -788,7 +804,7 @@ function makeMech() {
   const o = { root, body, kind: 'mech', parts: { hips, legL, legR, torso, guns, pilot }, t: 0, recoil: 0, hurt: 0, px: null, pz: null, speed: 0 };
   root.scale.setScalar(1.15); o.flash = flashable(root); return o;
 }
-const HUMAN = { mule: 1, cav: 1, nadier: 1, bayo: 1, raider: 1, mtn: 1, radio: 1, ghost: 1, grunt: 1, gunner: 1, mortar: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, medicE: 1, sapper: 1, rkt: 1, smgE: 1, dogh: 1, engr: 1, para: 1 };
+const HUMAN = { shotE: 1, sturm: 1, kommando: 1, mule: 1, cav: 1, nadier: 1, bayo: 1, raider: 1, mtn: 1, radio: 1, ghost: 1, grunt: 1, gunner: 1, mortar: 1, heavy: 1, officer: 1, shield: 1, sniper: 1, pyro: 1, medicE: 1, sapper: 1, rkt: 1, smgE: 1, dogh: 1, engr: 1, para: 1 };
 // enemy models are kept and reused, so a new wave doesn't have to build them from scratch
 const enemyPool = new Map();
 const poolKey = (t, kind, foot) => t + ':' + (HUMAN[t] || t === 'turret' || t === 'general' ? kind : '') + (foot ? 'f' : '');
@@ -884,6 +900,12 @@ function makeEnemy(t, kind, foot) {
   else if (t === 'tankette') { o = makePanzer(); o.root.scale.multiplyScalar(.7); }
   else if (t === 'walker') o = makeHalftrack();
   else if (t === 'gunship') o = makeBomber();
+  // Build 39: new vehicles and bosses, built from the existing models
+  else if (t === 'stuka') { o = makePlane(); o.root.scale.multiplyScalar(1.35); }
+  else if (t === 'flamtank') { o = makePanzer(); o.root.scale.multiplyScalar(.85); }
+  else if (t === 'railgun') { o = makeArty(); o.root.scale.multiplyScalar(2.1); }
+  else if (t === 'behemoth') { o = makeHeavyTank(); o.root.scale.multiplyScalar(1.3); }
+  else if (t === 'ace') { o = makePlane(); o.root.scale.multiplyScalar(2.3); }
   else if (t === 'fuhrer') o = foot ? makeTrooper('leader') : makeMech();
   else if (t === 'general') {
     const gi = parseInt(String(kind).slice(1)) || 0, veh = ((window.CHAPS || [])[gi] || {}).veh;
@@ -1697,6 +1719,15 @@ R3D.frame = (S, V, CH, EN) => {
       else if (d.t === 'mortar') { const s = sp.mortar && sp.mortar[d.slot]; if (!s) continue; const k = 'hbo' + d.slot; live.add(k); const a = getActor(k, () => makeNest(hk)); a.o.root.position.set(wx(s.x), 0, wz(s.y)); a.o.root.rotation.y = yawOf(-Math.PI / 2); a.o.root.scale.setScalar(.8); }
     }
   }
+  // Build 39: AI teammates and freed prisoners
+  if (S.aiSq && S.aiSq.length && S.run && !S.run.hold) {
+    for (const al of S.aiSq) {
+      const k = 'ais' + al.id + ':' + al.cls; live.add(k);
+      const a = getActor(k, () => makeSoldier(al.cls, al.wp || (window.CLASSES[al.cls] || {}).sig || 'garand'));
+      animSoldier(a.o, dt, { x: wx(al.x), z: wz(al.y), aim: al.aim, moving: !!al.moving, shots: al.shots || 0, hp: al.dn ? 0 : al.hp, dn: !!al.dn, iframe: 0 });
+    }
+  }
+  if (S.resc && S.resc.cages) for (const c of S.resc.cages) if (!c.open) { const k = 'rcg' + c.i; live.add(k); const a = getActor(k, () => makeCage()); a.o.root.position.set(wx(c.x), 0, wz(c.y)); }
   // the boss's power-up box
   if (S.pbox) { live.add('pbox'); const a = getActor('pbox', makeCrate); a.o.root.position.set(wx(S.pbox.x), .5 + Math.sin(S.time * 3) * .25, wz(S.pbox.y)); a.o.root.rotation.y = S.time * 1.4; }
   // prison break (Build 31): each guard's view cone on the ground, yellow on patrol, orange when he's noticed you, red on alarm

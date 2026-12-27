@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 38 · Dec 23';
+const BUILD = 'Build 39 · Dec 27';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -59,7 +59,12 @@ const CLASSES = {
   cook: { name: 'Army Cook', perk: 'Every kill heals 2 health, +25% health', hp: 125, spd: 92, col: '#8a8a64', dk: '#5a5a40', acc: '#f4f4f0', sig: 'shovel', desc: 'Swings a frying pan. Nobody skips chow.', st: [4, 3, 1, 3], sty: 'melee', role: 'Silly' },
   bugler: { name: 'Bugle Boy', perk: '+10% damage, squadmates near him hit 15% harder', hp: 95, spd: 98, col: '#80884e', dk: '#50572d', acc: '#e8c040', sig: 'garand', desc: 'Toots the charge. Loudly. All the time.', st: [3, 3, 3, 3], role: 'Silly' },
   grandpa: { name: 'Grandpa Joe', perk: '+50% crit damage, +15% dodge, a little slower', hp: 100, spd: 92, col: '#7a7e5a', dk: '#4c4e38', acc: '#d8d8d0', sig: 'springfield', desc: 'Fought in the last war too. Still a dead shot.', st: [2, 5, 4, 1], role: 'Silly' },
-  lucky: { name: 'Lucky Larry', perk: '+20% dodge, +5% crit chance, 50% more coins', hp: 95, spd: 96, col: '#6f8a4a', dk: '#43562c', acc: '#3fae4a', sig: 'garand', desc: 'Found a four-leaf clover in basic training.', st: [3, 3, 3, 3], role: 'Silly' }
+  lucky: { name: 'Lucky Larry', perk: '+20% dodge, +5% crit chance, 50% more coins', hp: 95, spd: 96, col: '#6f8a4a', dk: '#43562c', acc: '#3fae4a', sig: 'garand', desc: 'Found a four-leaf clover in basic training.', st: [3, 3, 3, 3], role: 'Silly' },
+  // Build 39: four more soldiers
+  commando: { name: 'Commando', perk: '+25% damage to enemies at full health, +12% speed', hp: 100, spd: 100, col: '#5a6644', dk: '#363e28', acc: '#2a2a22', sig: 'grease', desc: 'Hits first and hits hardest.', st: [3, 4, 2, 4], role: 'Assault' },
+  tanker: { name: 'Tank Commander', perk: 'Starts every round in a tank for 6 seconds, tanks last 50% longer', hp: 125, spd: 90, col: '#6a6248', dk: '#443e2c', acc: '#9fd8ff', sig: 'browning', desc: 'Brings his own armor to the fight.', st: [4, 4, 3, 2], role: 'Specialist' },
+  chaplain: { name: 'Chaplain', perk: 'Heals you and AI teammates, downed teammates get up twice as fast', hp: 110, spd: 96, col: '#7a7e5c', dk: '#4c4f38', acc: '#d8c070', sig: 'carbine', desc: 'Keeps the squad together, body and spirit.', st: [4, 2, 3, 3], heal: 1.2, aura: 2.5, role: 'Support' },
+  sergeant: { name: 'Sergeant', perk: 'Leads one extra AI teammate, AI teammates hit 25% harder', hp: 110, spd: 96, col: '#7a8448', dk: '#4c5428', acc: '#ffd65a', sig: 'johnson', desc: 'Never fights alone.', st: [3, 3, 3, 3], role: 'Support' }
 };
 // WWII weapons for the weapon slot (firing profiles)
 const WEAPONS = {
@@ -73,10 +78,17 @@ const WEAPONS = {
   springfield: { name: 'Springfield', model: 'sniper', dmg: 36, rate: .8, bs: 900, life: 1.1, pierce: 2 },
   knife: { name: 'Trench Knife', model: 'knife', dmg: 15, rate: 3.0, bs: 420, life: .16, melee: 1, arc: 5, spread: 1.6, spdB: .05 },
   shovel: { name: 'Entrenching Shovel', model: 'shovel', dmg: 19, rate: 1.35, bs: 400, life: .18, melee: 1, arc: 7, spread: 2.2, kb: 150 },
-  nades: { name: 'Grenade Bag', model: 'nade', dmg: 0, rate: .95, bs: 0, life: 0, lob: 1, splash: 50, sdmg: 27 }
+  nades: { name: 'Grenade Bag', model: 'nade', dmg: 0, rate: .95, bs: 0, life: 0, lob: 1, splash: 50, sdmg: 27 },
+  // Build 39: six more guns
+  grease: { name: 'M3 Grease Gun', model: 'smg', dmg: 10.2, rate: 5.4, bs: 410, life: 1, spread: .08 },
+  browning: { name: 'M1919 Browning', model: 'mg', dmg: 7.4, rate: 9.6, bs: 470, life: 1.35, spread: .12, spdB: -.1 },
+  johnson: { name: 'Johnson Rifle', model: 'rifle', dmg: 11, rate: 4.2, bs: 450, life: 1.35 },
+  riflenade: { name: 'Rifle Grenade', model: 'rifle', dmg: 0, rate: .7, bs: 0, life: 0, lob: 1, splash: 62, sdmg: 36 },
+  pistols: { name: 'Twin .45s', model: 'pistol', dmg: 7.2, rate: 6.2, bs: 420, life: .85, pel: 2, spread: .14, spdB: .06 },
+  double: { name: 'Double Barrel', model: 'shotgun', dmg: 12, rate: .95, bs: 400, life: .38, pel: 8, spread: .6, kb: 150 }
 };
 // what each gun is best at; upgrades for that style show up more often
-const STY = { garand: 'long', carbine: 'long', bar: 'long', springfield: 'long', thompson: 'close', trench: 'close', flamer: 'close', bazooka: 'boom', knife: 'melee', shovel: 'melee', nades: 'boom' };
+const STY = { garand: 'long', carbine: 'long', bar: 'long', springfield: 'long', thompson: 'close', trench: 'close', flamer: 'close', bazooka: 'boom', knife: 'melee', shovel: 'melee', nades: 'boom', grease: 'close', browning: 'long', johnson: 'long', riflenade: 'boom', pistols: 'close', double: 'close' };
 const STY_C = { combo: '#ffd65a',  melee: '#ff9a8a', close: '#ffb45a', long: '#9fd8ff', boom: '#ff8a4a', sup: '#9fe36a', tank: '#c9ccd1' };
 const STY_N = { combo: 'Combo',  melee: 'Melee', close: 'Close range', long: 'Long range', boom: 'Explosives', sup: 'Support', tank: 'Tank', gun: 'Gun' };
 const WP_IDS = Object.keys(WEAPONS);
@@ -217,7 +229,16 @@ const EN = {
   cav: { hp: 26, r: 12, spd: 96, cost: 1, from: 1, touch: 10, name: 'Bicycle scout' },
   nadier: { hp: 34, r: 11, spd: 34, cost: 2, from: 2, touch: 8, name: 'Grenade thrower' },
   bayo: { hp: 44, r: 11, spd: 38, cost: 2, from: 2, touch: 16, name: 'Bayonet charger' },
-  raider: { hp: 50, r: 11, spd: 44, cost: 2, from: 3, touch: 18, name: 'Trench raider' }
+  raider: { hp: 50, r: 11, spd: 44, cost: 2, from: 3, touch: 18, name: 'Trench raider' },
+  // Build 39: five more enemies and three more stage bosses
+  shotE: { hp: 54, r: 11, spd: 46, cost: 2, from: 3, touch: 10, name: 'Shotgunner' },
+  sturm: { hp: 46, r: 11, spd: 50, cost: 2, from: 5, touch: 8, name: 'Assault trooper' },
+  kommando: { hp: 44, r: 11, spd: 62, cost: 3, from: 9, touch: 14, name: 'Commando' },
+  stuka: { hp: 70, r: 15, spd: 210, cost: 3, from: 10, fly: 1, touch: 0, name: 'Dive bomber' },
+  flamtank: { hp: 160, r: 20, spd: 30, cost: 5, from: 14, touch: 16, name: 'Flame tank' },
+  railgun: { hp: 1150, r: 32, spd: 40, boss: 1, touch: 20, name: 'Rail Gun' },
+  behemoth: { hp: 1400, r: 34, spd: 22, boss: 1, touch: 26, name: 'Behemoth Tank' },
+  ace: { hp: 1000, r: 26, spd: 220, boss: 1, fly: 1, touch: 0, name: 'Fighter Ace' }
 };
 const TYPES = Object.keys(EN);
 const EB_KIND = [{ r: 4, dmg: 10, c: '#ffb12b' }, { r: 6, dmg: 16, c: '#ff4d3a' }, { r: 5, dmg: 14, c: '#ffe066' }, { r: 3, dmg: 22, c: '#ff3030' }, { r: 7, dmg: 4, c: '#ff8a2a', life: .6 }, { r: 7, dmg: 22, c: '#ff6a2a' }];
@@ -251,11 +272,11 @@ const LEVELS = [
 const NGEN = 10;
 const CHAPS = LEVELS.map(l => Object.assign({}, ENVS[l.env], { kind: l.env, name: l.name, date: l.date, brief: l.brief, gen: l.gen, note: l.note, veh: l.veh, look: l.look, final: !!l.final, stages: l.stages || 10 }));
 // round 10 of every stage has a boss; the level's last stage ends with its commander
-const STAGE_BOSSES = ['dozer', 'walker', 'gunship'];
+const STAGE_BOSSES = ['dozer', 'walker', 'gunship', 'railgun', 'behemoth', 'ace'];
 // a level is 10 stages, or 5 when the Short option is on; the final level is always 1 stage
 const stagesOf = (chap, short) => S.run && S.run.hold ? 9999 : CHAPS[chap - 1].final ? 1 : short ? 5 : CHAPS[chap - 1].stages;
 const effStage = () => S.run ? (S.run.short && !CHAPS[S.run.chap - 1].final ? (S.run.stage || 1) * 2 : (S.run.stage || 1)) : 1;
-const bossFor = (chap, stage, short) => { const c = CHAPS[chap - 1]; if (stage >= stagesOf(chap, short)) return c.final ? 'fuhrer' : 'general'; return STAGE_BOSSES[(chap + stage) % 3]; };
+const bossFor = (chap, stage, short) => { const c = CHAPS[chap - 1]; if (stage >= stagesOf(chap, short)) return c.final ? 'fuhrer' : 'general'; return STAGE_BOSSES[(chap * 2 + stage) % STAGE_BOSSES.length]; };
 const NCHAP = CHAPS.length;
 
 // ---------- room layout (same on every phone for the same seed) ----------
@@ -405,7 +426,7 @@ function newPlayer(cls) {
   return { tankT: 0, cls, wp: myWeapon(), x: SPAWN.x, y: SPAWN.y, r: 11, hp, mhp: hp, picks: [], up: {}, aim: -Math.PI / 2, fireCd: .3, moving: false, iframe: 0, dn: false, shieldCd: 0, droneCd: 1, fragCd: 2, orbA: 0, shots: 0, walk: 0, orbHit: {}, healAcc: 0, pets: [], furyN: 0, lungeCd: 2, mortCd: 3, airCd: 6, thornHit: {} };
 }
 const wpOf = p => { const w = WEAPONS[p.wp] || WEAPONS[CLASSES[p.cls] ? CLASSES[p.cls].sig : 'garand'] || WEAPONS.garand; return p.ride ? DRV_LMG : w; };
-function pst(p) { return perfPst(p, ascPst(p, up35Pst(p, holdPst(p, pstExtra(p, pst0(p)))))); }
+function pst(p) { return b39Pst(p, perfPst(p, ascPst(p, up35Pst(p, holdPst(p, pstExtra(p, pst0(p))))))); }
 function pst0(p) {
   const c = CLASSES[p.cls], u = p.up, w = wpOf(p), m = mstat(p), sq = S.net ? (m.sqAtk || 0) : 0;
   return {
@@ -421,7 +442,7 @@ function pst0(p) {
 const UPC_TAGS = ['gun', 'tank', 'boom', 'melee', 'long', 'close', 'sup', 'gen', 'combo'];
 function upCode(picks) { const c = Array(9).fill(0); let t = 0; for (const id of picks) { const u = UP[id]; if (!u || id === 'cash' || id === 'heal') continue; t++; const i = UPC_TAGS.indexOf(u.tag || 'gen'); if (i >= 0) c[i] = Math.min(3, c[i] + 1); } return c.reduce((a, v, i) => a | (v << (i * 2)), 0) | (Math.min(63, t) << 18); }
 function applyPick(p, id, silent) {
-  p.picks.push(id); p.up[id] = (p.up[id] || 0) + 1; p.upc = upCode(p.picks); up35Pick(p, id);
+  p.picks.push(id); p.up[id] = (p.up[id] || 0) + 1; p.upc = upCode(p.picks); up35Pick(p, id); b39Pick(p, id, silent);
   if (id === 'hp') { p.mhp += 20; p.hp += 20; }
   if (id === 'brawl') { p.mhp += 15; p.hp += 15; }
   if (id === 'heal') p.hp = Math.min(p.mhp, p.hp + p.mhp * .45);
@@ -432,7 +453,7 @@ function applyPick(p, id, silent) {
 }
 function offerPicks(p) {
   const comboOk = u => !u.req || Object.entries(u.req).every(([k, v]) => (p.up[k] || 0) >= v);
-  const pool = UPS.filter(u => !u.filler && !(S.run && S.run.ban && S.run.ban.includes(u.id)) && (p.up[u.id] || 0) < u.max && (!u.only || (u.only === 'melee' ? !!wpOf(p).melee : u.only === 'gun' ? !wpOf(p).melee : u.only === 'nomelee' ? !wpOf(p).melee && !wpOf(p).lob : STY[p.wp] === u.only)) && !(u.id === 'heal' && p.hp > p.mhp * .7) && comboOk(u));
+  const pool = UPS.filter(u => !u.filler && !(S.run && S.run.ban && S.run.ban.includes(u.id)) && (p.up[u.id] || 0) < u.max && (!u.only || (u.only === 'melee' ? !!wpOf(p).melee : u.only === 'gun' ? !wpOf(p).melee : u.only === 'nomelee' ? !wpOf(p).melee && !wpOf(p).lob : STY[p.wp] === u.only)) && !(u.id === 'heal' && p.hp > p.mhp * .7) && comboOk(u) && (!u.ok || u.ok(p)));
   // once most upgrades are maxed, fill the choices with steady extras
   for (const f of ['vet', 'cash', 'heal']) if (pool.length < 3 && !pool.find(u => u.id === f)) pool.push(UP[f]);
   // upgrades that fit your gun or soldier, or that you already lean into, come up more often
@@ -524,7 +545,7 @@ function updateMe(dt) {
     if (p.fireCd <= 0 && Math.abs(angDiff(p.aim, ta)) < .5 && (!wm.melee || inReach)) { fireVolley(p, p.aim, true); p.shots++; p.fireCd = Math.max(p.fireCd + (p.moving && !p.up.gunsl ? 2 : 1) / st.rate, -.05); if (p.up.belt && p.shots % (p.up.belt > 1 ? 7 : 10) === 0) for (let i = -2; i <= 2; i++) shot(p, p.aim + i * .13, 0, .8, true); if (p.up.dual) p.dualT = .09; }
   }
   if (p.dualT > 0) { p.dualT -= dt; if (p.dualT <= 0 && tgt && (!p.moving || inReach)) { fireVolley(p, p.aim + .05, true); if (p.up.storm && !p.stormed) { p.stormed = 1; p.dualT = .09; } else p.stormed = 0; } }
-  sideWeapons(p, dt, st); extraTick(p, dt, st); up35Tick(p, dt, st);
+  sideWeapons(p, dt, st); extraTick(p, dt, st); up35Tick(p, dt, st); b39Tick(p, dt, st);
   if (p.fireCd < 0 && !tgt) p.fireCd = 0;
   // medic heal (self) and auras from medic squadmates
   const c = CLASSES[p.cls];
@@ -688,7 +709,7 @@ function hurtMe(d, sx, sy, soft, ap) {
   addNum(p.x, p.y - 18, '-' + Math.round(d), '#ff5a4a');
   if (sx != null) { const a = Math.atan2(p.y - sy, p.x - sx); p.x += Math.cos(a) * 6; p.y += Math.sin(a) * 6; }
   if (p.up.reflex) p.reflexT = S.time + 1.2;
-  up35Hurt(p);
+  up35Hurt(p); b39Hurt(p, d);
   if (p.hp <= 0 && p.up.second && !p.secUsed) { p.secUsed = 1; p.hp = Math.round(p.mhp * .3); p.iframe = 1.5; ring(p.x, p.y, '#ffe14d', 30); addNum(p.x, p.y - 26, 'Second wind!', '#ffe14d', true); sfx('shield'); }
   if (p.hp <= 0) { p.hp = 0; p.dn = true; burst(p.x, p.y, '#888', 20); perfDowned(); onMeDown(); }
 }
@@ -883,7 +904,7 @@ const DMG_VS = {
   pet: { inf: 1.15, armor: .3, heavy: .65, air: .5, fort: .5 }
 };
 function dmgType(src) { if (!src) return 'bullet'; if (src.splash || src.kind === 'rocket') return 'boom'; if (src.pet) return 'pet'; if (src.melee || src.kind === 'slash') return 'melee'; return src.kind === 'pel' ? 'pellet' : src.kind === 'flame' ? 'flame' : src.kind === 'snipe' ? 'snipe' : 'bullet'; }
-function armorOf(e) { const t = e.t; if (t === 'truck' || t === 'panzer' || t === 'acar' || t === 'htrack' || t === 'kubel' || t === 'tankette') return 'armor'; if (t === 'flak' || t === 'arty' || t === 'nebel') return 'fort'; if (t === 'drone' || t === 'gunship') return 'air'; if (t === 'turret') return 'fort'; if (t === 'dozer' || t === 'walker') return 'heavy'; if (t === 'general' || t === 'fuhrer') return e.st >= 5 ? 'inf' : 'heavy'; return 'inf'; }
+function armorOf(e) { const t = e.t; if (t === 'truck' || t === 'panzer' || t === 'acar' || t === 'htrack' || t === 'kubel' || t === 'tankette') return 'armor'; if (t === 'flak' || t === 'arty' || t === 'nebel') return 'fort'; if (t === 'drone' || t === 'gunship' || t === 'stuka' || t === 'ace') return 'air'; if (t === 'flamtank') return 'armor'; if (t === 'railgun' || t === 'behemoth') return 'heavy'; if (t === 'turret') return 'fort'; if (t === 'dozer' || t === 'walker') return 'heavy'; if (t === 'general' || t === 'fuhrer') return e.st >= 5 ? 'inf' : 'heavy'; return 'inf'; }
 function hitEnemy(e, d, src) {
   const dt0 = dmgType(src), ac = armorOf(e), raw = d;
   if (dt0 === 'boom') e.boomT = S.time;
@@ -895,7 +916,7 @@ function hitEnemy(e, d, src) {
   if (crit) d *= src.critD || 2;
   if (src && src.bossDmg && EN[e.t].boss) d *= src.bossDmg;
   if (src && src.bossDmg && e.elite) d *= 1 + (metaStats().eliteDmg || 0);
-  const U = src && (src.real || src.melee) && S.me ? S.me.up : null;
+  const U = src && (src.real || src.melee) && !src.ai && S.me ? S.me.up : null;
   if (U) {
     if (U.exec && e.hp < e.mhp * .3) d *= 1 + .5 * U.exec;
     if (U.giant && (e.elite || EN[e.t].boss || ac === 'armor' || ac === 'heavy' || ac === 'fort')) d *= 1 + .25 * U.giant;
@@ -905,13 +926,14 @@ function hitEnemy(e, d, src) {
     if (U.stun && R() < .12 * U.stun) addSlow(e);
   }
   if (e.markT > S.time) d *= 1.15;
+  if (U) d *= b39HitK(e, src, d);
   if (U) { statAdd('dmg', d); if (S.sst) S.sst.dd += d; if (S.rst) S.rst.dd += d; }
   if (S.time - (e.hitS || 0) > .07) { e.hitS = S.time; sfx(EN[e.t].boss || ['turret', 'dozer', 'walker', 'gunship', 'truck', 'panzer'].includes(e.t) ? 'clank' : 'hit'); }
   e.flash = .08;
   addNum(e.x + rnd(-6, 6), e.y - e.r - 4, Math.round(d) + (crit ? '!' : ''), crit ? '#ffe14d' : '#fff', crit);
   if (S.net === 'guest') { const was = e.predHp == null ? e.hp : e.predHp; S.tally[e.id] = (S.tally[e.id] || 0) + d; e.predHp = was - d; if (was > 0 && e.predHp <= 0) { creditKill(e); if (S.me && S.me.up.napalm && (e.burnT > 0 || S.burns[e.id])) spreadFire(e); } return; }
   e.hp -= d;
-  if (e.hp <= 0 && !e.dead) { if (e.burnT > 0 && S.me && S.me.up.napalm) spreadFire(e); killEnemy(e, true); }
+  if (e.hp <= 0 && !e.dead) { if (e.burnT > 0 && S.me && S.me.up.napalm && !(src && src.ai)) spreadFire(e); killEnemy(e, !(src && src.ai)); }
 }
 function creditKill(e) {
   const boss = EN[e.t].boss; ultAdd(boss ? 25 : e.elite ? 9 : 3); msBump('kill', 1);
@@ -942,7 +964,7 @@ function killEnemy(e, mine) {
   if (mine && S.me && S.me.up.leech && !S.me.dn) S.me.hp = Math.min(S.me.mhp, S.me.hp + 3 * S.me.up.leech);
   if (S.me && S.me.up.chain && e.boomT && S.time - e.boomT < .05 && S.net !== 'guest' && !e.chainD) chainBlast(e);
   if (mine && S.me && S.me.cls === 'cook' && !S.me.dn) S.me.hp = Math.min(S.me.mhp, S.me.hp + 2);
-  if (mine) { ascRoll(e); up35Kill(e); }
+  if (mine) { ascRoll(e); up35Kill(e); } b39Kill(e, mine);
   if (mine) { streakKill(); maybeDrop(e.x, e.y); creditKill(e); if (S.me) S.me.momN = (S.me.momN || 0) + 1; statKill(e); if (S.sst) S.sst.k++; if (S.rst) S.rst.k++; if (S.me && !S.me.dn && wpOf(S.me).melee) { S.me.hp = Math.min(S.me.mhp, S.me.hp + S.me.mhp * (.012 + .012 * (S.me.up.vamp || 0))); } }
 }
 
@@ -1003,12 +1025,13 @@ function planRoom() {
   if (S.rm.house) { housePlan(n); return; }
   if (S.esc) { escPlan(n); return; }
   if (sabRound()) sabPlan(n);
+  if (rescRound()) rescPlan(n);
   if (S.cap) invPlan();
   // more enemies as you go: the room number inside the chapter matters most
   // rounds are short: a few enemies early in a stage, more toward its boss
   let budget = 1.35 * (2.5 + S.run.room * .6 + stg() * .35 + (S.run.chap - 1) * 1.2) * (1 + .5 * (n - 1)) * vetK('budget') * (vehRound() ? 1.6 : 1) * (1 + .25 * ebN('swarm'));
   const lvl = Math.min(22, (S.run.chap - 1) * 6 + Math.floor(stg()) + 1 + Math.floor(S.run.room / 3));
-  const pool = ['grunt', 'rusher', 'mule', 'cav', 'nadier', 'bayo', 'raider', 'drone', 'gunner', 'mortar', 'turret', 'heavy', 'officer', 'shield', 'sniper', 'pyro', 'medicE', 'sapper', 'rkt', 'moto', 'smgE', 'dogh', 'engr', 'acar', 'flak', 'htrack', 'mtn', 'radio', 'ghost', 'kubel', 'nebel', 'tankette'].filter(t => EN[t].from <= lvl);
+  const pool = ['grunt', 'rusher', 'mule', 'cav', 'nadier', 'bayo', 'raider', 'drone', 'gunner', 'mortar', 'turret', 'heavy', 'officer', 'shield', 'sniper', 'pyro', 'medicE', 'sapper', 'rkt', 'moto', 'smgE', 'dogh', 'engr', 'acar', 'flak', 'htrack', 'mtn', 'radio', 'ghost', 'kubel', 'nebel', 'tankette', 'shotE', 'sturm', 'kommando', 'stuka', 'flamtank'].filter(t => EN[t].from <= lvl);
   if (CHAPS[S.run.chap - 1].kind === 'snow' || CHAPS[S.run.chap - 1].kind === 'field') pool.push('rusher');
   const list = [];
   while (budget > 0) {
@@ -1074,6 +1097,7 @@ function nearestPlayer(e) {
   const jail = S.pr && !S.pr.done;
   for (const p of playersAlive()) { if (jail && prOut(p)) continue; const d = dist2(p.x, p.y, e.x, e.y); if (d < bd) { bd = d; best = p; } }
   if (S.run && S.run.hold) for (const p of holdTargets()) { const d = dist2(p.x, p.y, e.x, e.y) * 1.15; if (d < bd) { bd = d; best = p; } }
+  for (const p of aiTargets()) { const d = dist2(p.x, p.y, e.x, e.y) * 1.2; if (d < bd) { bd = d; best = p; } }
   return best || { x: SPAWN.x, y: SPAWN.y };
 }
 // enemies that back away stay out of the corners
@@ -1178,6 +1202,7 @@ function updateEnemies(dt) {
       case 'arty': artyAI(e, p, toP, dp, dt); break;
       case 'walker': bossWalker(e, p, toP, dt, slow); bossSig(e, p, toP, dt); bossSigTick(e, dt); break;
       case 'gunship': bossGunship(e, p, toP, dt, slow); bossSig(e, p, toP, dt); bossSigTick(e, dt); break;
+      default: b39AI(e, p, toP, dp, dt, slow, d, sight, late); break;
     }
     if (!d.fly) { if (!(e.ghostT > 0)) collideCircle(S.rm, e, e.r, false, false); } else { e.x = clamp(e.x, WALL + e.r, W - WALL - e.r); e.y = clamp(e.y, DOOR_Y + e.r, H - WALL - e.r); }
   }
@@ -1551,7 +1576,7 @@ function drawSoldier(g, x, y, ang, cls, o) {
 
 // ---------- enemies ----------
 function drawEnemy(g, e) {
-  const t = ({ nadier: 'mortar', bayo: 'grunt', mule: 'medicE', cav: 'mtn', raider: 'smgE' })[e.t] || (e.t === 'officer' ? 'grunt' : e.t === 'fuhrer' ? (e.st >= 5 ? 'heavy' : 'walker') : e.t), fl = e.flash > 0, sh = e.spawnT > 0;
+  const t = ({ nadier: 'mortar', bayo: 'grunt', mule: 'medicE', cav: 'mtn', raider: 'smgE', shotE: 'smgE', sturm: 'smgE', kommando: 'mtn', stuka: 'drone', flamtank: 'panzer', railgun: 'dozer', behemoth: 'dozer', ace: 'gunship' })[e.t] || (e.t === 'officer' ? 'grunt' : e.t === 'fuhrer' ? (e.st >= 5 ? 'heavy' : 'walker') : e.t), fl = e.flash > 0, sh = e.spawnT > 0;
   if (sh) { // spawn marker
     const k = 1 - e.spawnT / .8; g.strokeStyle = '#ff3b2f'; g.lineWidth = 3; g.globalAlpha = .5 + .5 * Math.sin(S.time * 20);
     g.beginPath(); g.moveTo(e.x - 8, e.y - 8); g.lineTo(e.x + 8, e.y + 8); g.moveTo(e.x + 8, e.y - 8); g.lineTo(e.x - 8, e.y + 8); g.stroke();
@@ -1722,7 +1747,7 @@ function render() {
   // door
   if (S.doorOpen) { g.fillStyle = '#0d1009'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); const a = .5 + .5 * Math.sin(S.time * 5); g.fillStyle = `rgba(255,214,90,${.25 + a * .35})`; g.beginPath(); g.moveTo(180, 8); g.lineTo(194, 26); g.lineTo(166, 26); g.fill(); g.fillRect(172, 26, 16, 10); }
   else { g.fillStyle = '#3b3f35'; g.fillRect(DOOR_X0, 0, DOOR_X1 - DOOR_X0, DOOR_Y); g.strokeStyle = '#ffcf3a'; g.lineWidth = 5; for (let x = DOOR_X0 - 10; x < DOOR_X1; x += 16) { g.beginPath(); g.moveTo(Math.max(DOOR_X0, x), 30 - Math.max(0, DOOR_X0 - x)); g.lineTo(Math.min(DOOR_X1, x + 14), 16 + Math.max(0, x + 14 - DOOR_X1)); g.stroke(); } g.fillStyle = '#2a2d26'; g.fillRect(DOOR_X0, 36, DOOR_X1 - DOOR_X0, 8); }
-  drawPrison(g); holdDraw2D(g); pboxDraw2D(g);
+  drawPrison(g); holdDraw2D(g); aiDraw2D(g); pboxDraw2D(g);
   // hazards
   for (const h of S.hz) {
     const k = clamp((S.time - h.t0) / (h.land - h.t0), 0, 1);
@@ -1767,7 +1792,7 @@ function render() {
 function overlay3D(g) {
   const T = (x, y, h) => window.R3D.toScreen(x, y, h, V);
   if (S.rm && S.rm.house) drawDark(g, T);
-  holdOverlay(g, T);
+  holdOverlay(g, T); aiOverlay(g, T);
   // the supply truck's health, and charges being planted on the big guns
   if (S.esc && !S.esc.dead) { const E = S.esc, [sx, sy] = T(E.x, E.y, 4.6), w = 64, k = clamp(E.hp / E.mhp, 0, 1); g.fillStyle = '#000b'; g.fillRect(sx - w / 2 - 2, sy - 2, w + 4, 10); g.fillStyle = k > .35 ? '#6fc8ff' : '#ff5a3a'; g.fillRect(sx - w / 2, sy, w * k, 6); g.font = '800 12px "Barlow Condensed",sans-serif'; g.textAlign = 'center'; g.lineWidth = 3; g.strokeStyle = '#000c'; const lb = E.done ? 'Delivered' : E.mv ? 'Supply truck' : 'Truck stopped: clear the road'; g.strokeText(lb, sx, sy - 5); g.fillStyle = '#fff'; g.fillText(lb, sx, sy - 5); }
   for (const e of S.en) if (e.t === 'arty' && !e.spawnT && (e.chg > 0 || e.bombT > 0)) { const [sx, sy] = T(e.x, e.y, 3), k = e.bombT > 0 ? 1 : e.chg / 2.2; g.lineWidth = 5; g.strokeStyle = '#000a'; g.beginPath(); g.arc(sx, sy, 20, 0, TAU); g.stroke(); g.strokeStyle = e.bombT > 0 ? '#ff5a3a' : '#ffd65a'; g.beginPath(); g.arc(sx, sy, 20, -Math.PI / 2, -Math.PI / 2 + TAU * k); g.stroke(); }
@@ -1935,7 +1960,7 @@ const UI = { clsMode: 'solo', cls: store.get('fr_cls') || 'rifle', chap: 1, ov: 
 const UNLOCK = ['rifle', 'breach', 'rocket', 'medic', 'flame', 'sniper'];
 const unlockedCount = () => clamp((prog().cl | 0) || 1, 1, UNLOCK.length);
 // the three newer soldiers unlock at their own stage bosses: [level, stage]
-const EXTRA = { ranger: [1, 3], cook: [1, 4], scout: [1, 5], handler: [1, 7], lucky: [1, 9], grandpa: [2, 1], mg: [2, 3], guard: [2, 5], bugler: [2, 7], radioman: [3, 1], engineer: [3, 3], para: [3, 6] };
+const EXTRA = { ranger: [1, 3], cook: [1, 4], scout: [1, 5], handler: [1, 7], lucky: [1, 9], grandpa: [2, 1], mg: [2, 3], guard: [2, 5], bugler: [2, 7], radioman: [3, 1], engineer: [3, 3], para: [3, 6], sergeant: [1, 6], chaplain: [2, 9], commando: [3, 8], tanker: [4, 3] };
 const ALL_CLS = UNLOCK.concat(Object.keys(EXTRA));
 const isUnlocked = id => EXTRA[id] ? (prog().ex || []).includes(id) || (prog().best | 0) >= ((EXTRA[id][0] - 1) * 10 + EXTRA[id][1]) * 10 : UNLOCK.indexOf(id) < unlockedCount();
 function bossRoomName(i) { return 'Stage 1-' + i * 2; }
@@ -2059,6 +2084,7 @@ function startRun(o) {
   }
   if (o.ck) { o.ck.picks.forEach(id => applyPick(S.me, id, true)); S.pk = S.myPk = S.me.picks.length; S.me.hp = S.me.mhp; }
   if (!o.save && !o.ck && !o.war) ascStartUps(S.me);
+  aiStart(o);
   go('game'); resize();
   if (S.net === 'guest') return; // guests wait for the host's first snapshot
   advanceRoom(true);
@@ -2110,7 +2136,7 @@ function advanceRoom(first) {
   if (S.run.hold) { if (S.run.room === 1 && newStage) bankStage(); S.run.rr = S.run.room === 1 ? 1 : S.run.rr; if (S.run.room === 1) S.run.bn = 1; return; }
   if (S.run.room === 1 && S.net && !S.run.hold) UI.netCk = { chap: S.run.chap, stage: S.run.stage, seed: S.run.seed, picks: S.me.picks.slice() };
   if (S.run.room === 1) { if (newStage) bankStage(); if (!S.net) ckSet(S.run.chap, { stage: S.run.stage, cls: S.run.cls, picks: S.me.picks.slice(), seed: S.run.seed }, S.run); S.run.revived = false; S.run.rr = 1; S.run.bn = 1; }
-  if (!S.net) store.set('fr_save', { war: S.run.war, warDef: S.run.warDef, short: S.run.short, vet: S.run.vet, v: 3, cls: S.run.cls, chap: S.run.chap, stage: S.run.stage, room: S.run.room, seed: S.run.seed, picks: S.me.picks, hp: S.me.hp, kills: S.run.kills, revived: S.run.revived, coins: S.run.coins, xp: S.run.xp, loot: S.run.loot });
+  if (!S.net) store.set('fr_save', { ai: S.run.ai || null, war: S.run.war, warDef: S.run.warDef, short: S.run.short, vet: S.run.vet, v: 3, cls: S.run.cls, chap: S.run.chap, stage: S.run.stage, room: S.run.room, seed: S.run.seed, picks: S.me.picks, hp: S.me.hp, kills: S.run.kills, revived: S.run.revived, coins: S.run.coins, xp: S.run.xp, loot: S.run.loot });
   const p = prog(), g = gRoom(); if (g > p.best) { p.best = g; store.set('fr_prog', p); }
 }
 // both host and guests run this when a new room starts
@@ -2125,12 +2151,13 @@ function enterRoom() {
   S.doorOpen = false; V.bgKey = ''; S.fade = 1;
   const me = S.me, seat = S.seat || 0;
   me.x = SPAWN.x + [0, -34, 34, -68][seat] * (W > 360 ? 1.4 : 1); me.y = SPAWN.y - (seat === 3 ? 0 : 0); me.aim = -Math.PI / 2; me.iframe = 1; me.furyN = 0; me.momN = 0; me.secUsed = 0; me.martyrUsed = 0; if (me.up.medkit && !me.dn) me.hp = Math.min(me.mhp, me.hp + me.mhp * .1 * me.up.medkit); me.dashT = 0; me.lungeCd = 1.5; me.thornHit = {}; for (const q of me.pets || []) { q.x = me.x + rnd(-20, 20); q.y = me.y + 18; }
-  me.tankT = me.up.tank ? 10 + (metaStats().tank || 0) : 0; me.veh = me.tankT > 0 ? 'tank' : null; if (me.tankT > 0) me.vhp = me.vmhp = Math.round(vehHp() * .55); S.drops = [];
+  me.tankT = (me.up.tank ? 10 + (metaStats().tank || 0) : 0) + (me.cls === 'tanker' && !S.pr && !(S.run && S.run.hold) ? 6 : 0); if (me.cls === 'tanker') me.tankT *= 1.5; me.veh = me.tankT > 0 ? 'tank' : null; if (me.tankT > 0) me.vhp = me.vmhp = Math.round(vehHp() * .55); S.drops = [];
   startVehicle(me); S.rvT = {};
   if (me.dn) { me.dn = false; me.hp = Math.round(me.mhp * (.3 + (metaStats().revHp || 0))); toast('Back in the fight', 1.2); }
   driveStart(me);
   me.prOut = false; me.prFail = false; me.prLit = 0; if (S.pr) { me.tankT = 0; me.veh = null; me.ride = false; }
   S.botPath = bfs(S.rm, [navCell(CXA, 30)]);
+  aiRoom();
 }
 function setPhase(ph) {
   const old = S.phase; if (old === ph) return;
@@ -2335,6 +2362,7 @@ function botInput() {
   if (Math.hypot(ax, ay) > .3) return { x: ax, y: ay };
   const ib = invBot(p); if (ib) return ib;
   const eb2 = escBot(p); if (eb2) return eb2;
+  const rb39 = rescBot(p); if (rb39) return rb39;
   const t = nearestEnemy(p.x, p.y, 1e4, true, true);
   const w = wpOf(p), reach = w.lob ? 260 : w.melee ? w.bs * w.life * .8 + 8 : w.bs * w.life * .85;
   if (t && (!los(S.rm, p.x, p.y, t.x, t.y) || Math.hypot(t.x - p.x, t.y - p.y) > reach + t.r)) {
@@ -2460,6 +2488,7 @@ function netPres() {
       base.me = packMe(S.me);
       if (S.barId) { base.br = S.barId; base.bt = S.barType; }
       if (S.esc) base.es = [Math.round(S.esc.x), Math.round(S.esc.y), Math.ceil(S.esc.hp), S.esc.mhp, (S.esc.done ? 1 : 0) | (S.esc.dead ? 2 : 0) | (S.esc.mv ? 4 : 0)];
+      aiNetOut(base);
       if (S.cap) base.cp = Math.round(S.cap.p * 1000) + (S.cap.contested ? 10000 : 0) + (S.cap.i || 0) * 100000 + (S.cap.bossUp ? 1000000 : 0);
       const en = [];
       for (const e of S.en) en.push(e.id, TYPES.indexOf(e.t), r1(e.x), r1(e.y), Math.ceil(e.hp), r1(e.mhp), (e.st | 0) * 1000 + ((r1(e.ang * 57.3) % 360) + 360) % 360, (e.spawnT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.slowT > 0 ? 4 : 0) | (e.t === 'shield' && e.shp <= 0 ? 8 : 0) | (e.elite ? 16 : 0) | (e.hid ? 32 : 0));
@@ -2674,6 +2703,7 @@ function guestReadHost(peer, pr) {
   // enemies: keep a short buffer and draw them 100 ms behind for smooth motion
   if (pr.br && pr.br !== S.barSeen) { S.barSeen = pr.br; doBarrage(false, pr.bt); }
   if (S.esc && Array.isArray(pr.es) && pr.es.length >= 5) { const E = S.esc, a = pr.es, nn = v => (Number.isFinite(+v) ? +v : 0); E.x = clamp(nn(a[0]), 0, W); E.y = clamp(nn(a[1]), 0, H); E.hp = nn(a[2]); E.mhp = Math.max(1, nn(a[3])); const f = nn(a[4]) | 0; if (f & 2 && !E.dead) { E.dead = true; boom(E.x, E.y, 70); } if (f & 1 && !E.done && !(f & 2)) toast('Supplies delivered!', 2.2); E.done = !!(f & 1); E.mv = !!(f & 4); }
+  aiNetIn(pr);
   if (S.cap && typeof pr.cp === 'number') { const ci = Math.floor(pr.cp / 100000) % 10, rem = pr.cp % 100000; if (S.cap.pts && ci > S.cap.i) invNext(ci); S.cap.bossUp = pr.cp >= 1000000; S.cap.p = clamp((rem % 10000) / 1000, 0, 1); S.cap.contested = rem >= 10000; if (S.cap.p >= 1 && !S.cap.done && (!S.cap.pts || S.cap.i >= S.cap.pts.length - 1)) { S.cap.done = true; toast('Strong point taken! The enemy is falling back', 2.4); sfx('stageclr'); } }
   if (Array.isArray(pr.en)) {
     const list = new Map();
@@ -3272,7 +3302,7 @@ function specRoom(kind) {
   if (!sch) {
     const r = rng((S.run.seed | 0) * 31 + S.run.chap * 977 + st * 7919 + 13), slots = [2, 3, 4, 5, 6, 7, 8, 9];
     for (let i = slots.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-    const kinds = ['house', 'mission', 'veh', 'inv', 'drive']; if (st === 3 && !S.run.war && !CHAPS[S.run.chap - 1].final) kinds.push('prison');
+    const kinds = ['house', 'mission', 'veh', 'inv', 'drive']; if (st === 3 && !S.run.war && !CHAPS[S.run.chap - 1].final) kinds.push('prison'); if (!S.run.war) kinds.push('rescue');
     sch = {}; kinds.forEach((k, i) => sch[k] = slots[i]); SPEC_CACHE[key] = sch;
   }
   return sch[kind] == null ? -1 : sch[kind];
@@ -3459,10 +3489,10 @@ function escBot(p) {
 function modeSetup() {
   S.sab = null; S.escW = null;
   if (houseRound()) { S.rm = genHouseRoom(S.run.seed + (S.run.stage || 1) * 7919, S.run.chap); if (S.rm.house) setTimeout(() => toast('House to house! Clear every room. Stay sharp in the dark', 2.6), 60); }
-  escSetup(); driveSetup(); prisonSetup(); survSetup(); ebMaybe();
+  escSetup(); driveSetup(); prisonSetup(); survSetup(); rescSetup(); ebMaybe();
 }
-function modeTick(dt) { ebTick(); sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); survTick(dt); }
-const modeBlocksClear = () => !!S.ebWait || !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks() || survOn();
+function modeTick(dt) { ebTick(); sabTick(); escTick(dt); drvTick(dt); prisonTick(dt); survTick(dt); rescTick(dt); }
+const modeBlocksClear = () => !!S.ebWait || !!(S.esc && !S.esc.done) || drvBlocks() || prisonBlocks() || survOn() || rescBlocks();
 
 // ---------- quick-time cutscenes ----------
 const QTE_KINDS = {
@@ -5077,7 +5107,7 @@ if (IS_GH) {
 // and they chase you down and shoot. One hit or one bite and you're caught, and you sit out at the gate.
 // Reach the gate at the top to escape. If anyone in the squad escapes, everyone gets a bonus upgrade.
 // If everyone is caught, the game just goes on to the next round. =====
-const PR_K = 2, PR_TIME = 120;
+const PR_K = 2, PR_TIME = 105; // Build 39: less time, more guards, sharper eyes
 const prisonRound = () => !!(S.run && !S.run.hold && !S.run.war && S.run.room === specRoom('prison') && (S.run.stage || 1) === 3 && !CHAPS[S.run.chap - 1].final);
 const prisonOn = () => !!(S.pr && !S.pr.done && S.phase === 'fight');
 function prisonArena() { setArenaBig(600, 1500); SPAWN.y = H - 60; }
@@ -5102,8 +5132,8 @@ function prisonSetup() {
 const prT = () => (S.pr ? S.pr.t : 0);
 // host: put the guards out. More guards in later missions and with a bigger squad
 function prisonPlan(n) {
-  const chap = S.run.chap, r = rng(S.rm.seed * 13 + 77), cnt = Math.min(20, 7 + Math.round(chap * 1.2) + (n - 1) * 3);
-  const pool = ['grunt', 'grunt', 'grunt', 'smgE', 'smgE', 'rusher'].concat(chap >= 3 ? ['officer'] : []).concat(chap >= 2 ? ['dogh'] : []);
+  const chap = S.run.chap, r = rng(S.rm.seed * 13 + 77), cnt = Math.min(24, 9 + Math.round(chap * 1.3) + (n - 1) * 3);
+  const pool = ['grunt', 'grunt', 'grunt', 'smgE', 'smgE', 'rusher', 'dogh'].concat(chap >= 2 ? ['shotE', 'officer'] : []).concat(chap >= 4 ? ['sturm'] : []);
   for (let i = 0; i < cnt; i++) {
     let x = 0, y = 0;
     for (let k = 0; k < 30; k++) { x = WALL + 40 + r() * (W - 2 * WALL - 80); y = DOOR_Y + 120 + r() * (H - DOOR_Y - 420); if (!S.rm.obs.some(o => x > o.x - 16 && x < o.x + o.w + 16 && y > o.y - 16 && y < o.y + o.h + 16)) break; }
@@ -5111,11 +5141,13 @@ function prisonPlan(n) {
   }
   // two sentries by the gate, turning slowly
   for (const s of [-1, 1]) S.spawnQ.push({ t: .3, type: 'grunt', x: CXA + s * 70, y: DOOR_Y + 70, guard: 2 });
+  // and two more watching the middle of the yard
+  if (S.run.chap >= 3) { const s = S.rm.seed % 2 ? 1 : -1, x = CXA + s * (W * .22), y = DOOR_Y + (H - DOOR_Y) * .45; if (!S.rm.block[navCell(x, y)]) S.spawnQ.push({ t: .35, type: 'grunt', x, y, guard: 2 }); }
 }
 const prOut = p => p === S.me ? !!p.prOut : !!p.prOut || (p.y != null && p.y < DOOR_Y + 95);
 const prTargets = () => playersAlive().filter(p => !prOut(p));
 const prSees = (e, p, R, half) => { const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy); if (d > R) return false; if (d > 52 && Math.abs(angDiff(e.ang, Math.atan2(dy, dx))) > half) return false; return los(S.rm, e.x, e.y, p.x, p.y); };
-const prRange = () => 160 + (S.run.chap - 1) * 4;
+const prRange = () => 170 + (S.run.chap - 1) * 5;
 // guard brain: patrol until someone is seen, then the normal enemy brain takes over (chase and shoot).
 // Returns true when it handled this enemy for the frame.
 function prisonGuard(e, d, dt) {
@@ -5125,17 +5157,17 @@ function prisonGuard(e, d, dt) {
     if (!T.length) { e.alert = 0; e.sus = 0; e.wp = null; return true; }
     const seen = T.some(p => los(S.rm, e.x, e.y, p.x, p.y) && dist2(p.x, p.y, e.x, e.y) < 420 * 420);
     e.lost = seen ? 0 : (e.lost || 0) + dt;
-    if (e.lost > 6) { e.alert = 0; e.sus = 0; e.wp = { x: e.x, y: e.y }; e.lost = 0; return true; }
+    if (e.lost > 9) { e.alert = 0; e.sus = 0; e.wp = { x: e.x, y: e.y }; e.lost = 0; return true; }
     return false;
   }
   // look around
   let spot = null;
-  for (const p of T) if (prSees(e, p, prRange(), .62)) { spot = p; break; }
+  for (const p of T) if (prSees(e, p, prRange(), .66)) { spot = p; break; }
   e.sus = spot ? (e.sus || 0) + dt : Math.max(0, (e.sus || 0) - dt * .5);
   if (spot) e.ang += angDiff(e.ang, Math.atan2(spot.y - e.y, spot.x - e.x)) * Math.min(1, dt * 4);
-  if (spot && e.sus > .55) { prAlarm(e); return false; }
+  if (spot && e.sus > .5) { prAlarm(e); return false; }
   if (spot) return true; // stops and stares for a moment first
-  if (e.guard === 2) { e.ang = Math.PI / 2 + Math.sin(S.time * .7 + e.id) * 1.1; return true; }
+  if (e.guard === 2) { e.ang = Math.PI / 2 + Math.sin(S.time * .8 + e.id) * 1.2; return true; }
   // walk the beat
   if (!e.wp || dist2(e.x, e.y, e.wp.x, e.wp.y) < 18 * 18 || (e.wpT = (e.wpT || 0) + dt) > 7) {
     e.wpT = 0; e.wp = null;
@@ -5145,14 +5177,14 @@ function prisonGuard(e, d, dt) {
     }
     if (!e.wp) e.wp = { x: e.x, y: e.y };
   }
-  const a = Math.atan2(e.wp.y - e.y, e.wp.x - e.x), v = d.spd * .55;
+  const a = Math.atan2(e.wp.y - e.y, e.wp.x - e.x), v = d.spd * .6;
   e.ang += angDiff(e.ang, a) * Math.min(1, dt * 5);
   e.x += Math.cos(e.ang) * v * dt; e.y += Math.sin(e.ang) * v * dt; collideCircle(S.rm, e, d.r, false, false);
   return true;
 }
 function prAlarm(e) {
   if (!e.alert) { e.alert = 1; e.lost = 0; e.cd = Math.max(e.cd, .5); addNum(e.x, e.y - 26, '!', '#ff5a3a'); sfx('bark'); }
-  for (const o of S.en) if (o.guard && !o.alert && dist2(o.x, o.y, e.x, e.y) < 200 * 200) { o.alert = 1; o.lost = 0; o.cd = Math.max(o.cd, .9); }
+  for (const o of S.en) if (o.guard && !o.alert && dist2(o.x, o.y, e.x, e.y) < 240 * 240) { o.alert = 1; o.lost = 0; o.cd = Math.max(o.cd, .9); }
   if (S.time > (S.pr.warned || 0)) { S.pr.warned = S.time + 4; toast('Spotted! Run for the gate', 1.4); }
 }
 // my soldier during the break: move only. Called from updateMe in place of all shooting.
@@ -5234,11 +5266,14 @@ function drawPrison(g) {
 // the same pair, so all 40 stage bosses play differently. The generals already learn and Hitler is Hitler. =====
 // names by vehicle, handed out in mission order so each one is used once
 const BOSS_NAMES = {
+  railgun: ['Long Tom', 'The Thunder Rail', 'Iron Mile', 'Big Bertha Jr', 'The Track Cannon', 'Station Master', 'The Far Shot', 'Black Locomotive', 'The Rail Dragon', 'Siege Engine', 'Canal Cannon', 'The Viaduct'],
+  behemoth: ['The Behemoth', 'Steel Mammoth', 'Fortress Rex', 'The Juggernaut', 'Iron Elephant', 'Mountain Mover', 'The Leviathan', 'Bulldozer Baron', 'The Colossus', 'Twin Turret Tom', 'The Anvil', 'Big Brother'],
+  ace: ['Red Falcon', 'The Night Hawk', 'Ace of Spades', 'The Gray Ghost', 'Silver Wasp', 'Sky Wolf', 'The Hornet', 'Lightning Lou', 'The Kestrel', 'Black Swift', 'Storm Petrel', 'The Vulture'],
   dozer: ['Iron Boar', 'Beach Breaker', 'Rubble King', 'Steeple Hammer', 'Snow Bear', 'Bridge Burner', 'Mill Grinder', 'Cobble Crusher', 'Steel Ogre', 'Rail Splitter', 'Granite Fist', 'Avenue Brute', 'Dock Kraken', 'Harbor Hammer', 'Gravel Gut', 'Old Rumble'],
   walker: ['Hedge Cutter', 'Old Thunder', 'Mudlark', 'Brick Biter', 'Frostbite', 'White Widow', 'River Serpent', 'Iron Ferryman', 'Church Bell', 'Smokestack', 'Tunnel Rat', 'The Iron Choir', 'Depth Charge', 'Rust Bucket', 'Ditch Digger', 'Lead Wagon'],
   gunship: ['The Tide Crusher', 'The Orchard Wolf', 'The Night Bell', 'The Black Pine', 'The Gray Heron', 'Hangar Hound', 'Sky Anvil', 'Propeller Pete', 'The Red Kite', 'The Lantern', 'The Last Gate', 'The Black Anchor', 'Storm Crow', 'Night Owl', 'Thunderbird', 'Iron Gull']
 };
-const BOSS_NAME_AT = (() => { const n = { dozer: 0, walker: 0, gunship: 0 }, out = {}; for (let c = 1; c <= 10; c++) for (let st = 1; st <= 4; st++) { const t = STAGE_BOSSES[(c + st) % 3]; out[c + ':' + st] = BOSS_NAMES[t][n[t]++ % BOSS_NAMES[t].length]; } return out; })();
+const BOSS_NAME_AT = (() => { const n = { dozer: 0, walker: 0, gunship: 0, railgun: 0, behemoth: 0, ace: 0 }, out = {}; for (let c = 1; c <= 10; c++) for (let st = 1; st <= 4; st++) { const t = STAGE_BOSSES[(c * 2 + st) % STAGE_BOSSES.length]; out[c + ':' + st] = BOSS_NAMES[t][n[t]++ % BOSS_NAMES[t].length]; } return out; })();
 const BOSS_MOVES = {
   nova: 'Shell ring', mines: 'Shell rain', volley: 'Rapid fire', reinforce: 'Reinforcements', flame: 'Flame spray',
   cross: 'Cross barrage', armor: 'Armor up', smoke: 'Smoke and vanish', rage: 'Rage when hurt', wall: 'Bullet wall'
@@ -5246,7 +5281,7 @@ const BOSS_MOVES = {
 const BM_KEYS = Object.keys(BOSS_MOVES);
 // all 45 pairs of the 10 moves, shuffled once so neighbors differ
 const BOSS_PAIRS = (() => { const out = []; for (let i = 0; i < BM_KEYS.length; i++) for (let j = i + 1; j < BM_KEYS.length; j++) out.push([BM_KEYS[i], BM_KEYS[j]]); const r = rng(4242); for (let i = out.length - 1; i > 0; i--) { const k = Math.floor(r() * (i + 1)); [out[i], out[k]] = [out[k], out[i]]; } return out; })();
-const isStageBossT = t => t === 'dozer' || t === 'walker' || t === 'gunship';
+const isStageBossT = t => t === 'dozer' || t === 'walker' || t === 'gunship' || t === 'railgun' || t === 'behemoth' || t === 'ace';
 function bossProfile(chap, stage) {
   if (chap < 1 || chap > 10 || stage < 1 || stage > 4) return null;
   const idx = (chap - 1) * 4 + (stage - 1), pair = BOSS_PAIRS[idx % BOSS_PAIRS.length];
@@ -6289,7 +6324,7 @@ function perfLine() {
 // ---------- bosses with stages ----------
 // Every boss now has three stages. At two thirds and one third of its health it shakes the ground, armors up for a
 // moment, gets faster and meaner, and starts using area attacks you have to read and dodge (red circles show where).
-const BOSS_PH = { dozer: ['quake', 'carpet', 'trap'], walker: ['spiral', 'flak', 'quake'], gunship: ['carpet', 'trap', 'flak'], general: ['quake', 'spiral', 'carpet'], fuhrer: ['spiral', 'quake', 'trap', 'carpet'] };
+const BOSS_PH = { dozer: ['quake', 'carpet', 'trap'], walker: ['spiral', 'flak', 'quake'], gunship: ['carpet', 'trap', 'flak'], railgun: ['carpet', 'quake', 'flak'], behemoth: ['quake', 'trap', 'spiral'], ace: ['spiral', 'carpet', 'flak'], general: ['quake', 'spiral', 'carpet'], fuhrer: ['spiral', 'quake', 'trap', 'carpet'] };
 const BOSS_PH_N = { quake: 'Ground quake', carpet: 'Carpet bombing', spiral: 'Bullet storm', flak: 'Flak bursts', trap: 'Shell trap' };
 function bossStages(e, p, toP, dt) {
   const d = EN[e.t]; if (!d || !d.boss || e.spawnT > 0 || e.dead || !(dt > 0)) return;
@@ -6327,3 +6362,525 @@ function bossPhaseFx() {
   }
 }
 setInterval(bossPhaseFx, 200);
+// ===== Build 39: AI teammates, a rescue mission, six guns, four soldiers, 16 upgrades, two skill branches,
+// five enemies, three stage bosses, a harder prison break and a harder game overall =====
+
+// ---------- guns: loot entries, icons and sounds ----------
+Object.assign(GEAR, {
+  grease: { slot: 'weapon', n: 'M3 Grease Gun', s: { atk: .06 }, d: 'Heavy submachine gun. Slower than a Thompson, hits harder.' },
+  browning: { slot: 'weapon', n: 'M1919 Browning', s: { atk: .05, hp: 25 }, d: 'Belt-fed machine gun. A wall of lead, but you move slower.' },
+  johnson: { slot: 'weapon', n: 'Johnson Rifle', s: { atk: .06, rate: .02 }, d: 'Quick semi-auto rifle. Good at any range.' },
+  riflenade: { slot: 'weapon', n: 'Rifle Grenade', s: { atk: .05, boom: .05 }, d: 'Fires big grenades a long way. Huge blasts, slow reload.' },
+  pistols: { slot: 'weapon', n: 'Twin .45s', s: { atk: .05, spd: .02 }, d: 'A pistol in each hand. Fast, light and close.' },
+  double: { slot: 'weapon', n: 'Double Barrel', s: { atk: .06, hp: 20 }, d: 'Eight pellets a blast. Knocks enemies flat.' }
+});
+for (const t of ['grease', 'browning', 'johnson', 'riflenade', 'pistols', 'double']) if (!GEAR_IDS.includes(t)) GEAR_IDS.push(t);
+{
+  const ICON39 = { grease: 'thompson', browning: 'bar', johnson: 'garand', riflenade: 'garand', pistols: 'carbine', double: 'trench' };
+  const _dia = drawIconArt;
+  drawIconArt = function (g, t, sl, fill) {
+    if (!ICON39[t]) return _dia(g, t, sl, fill);
+    g.save(); _dia(g, ICON39[t], sl, fill); g.restore();
+    // a mark of its own so it doesn't look like the gun it's drawn from
+    if (t === 'riflenade') fill('#4e5a2e', () => g.ellipse(52, 18, 7, 9, 0, 0, TAU));
+    else if (t === 'pistols') { fill('#3d4348', () => g.roundRect(34, 34, 22, 8, 2)); fill('#5a3a22', () => g.rect(36, 40, 6, 10)); }
+    else if (t === 'browning') fill('#2d3236', () => g.rect(26, 40, 14, 8));
+    else if (t === 'grease') fill('#55603a', () => g.rect(22, 20, 20, 6));
+    else if (t === 'double') fill('#22272b', () => g.rect(14, 18, 30, 4));
+    else if (t === 'johnson') fill('#ffd65a', () => g.arc(50, 22, 4, 0, TAU));
+  };
+}
+Object.assign(SFX_GAP, { w_grease: .05, w_browning: .045, w_pistols: .05, w_johnson: .05 });
+{
+  const SND39 = { w_grease: 'w_thompson', w_browning: 'w_bar', w_johnson: 'w_carbine', w_riflenade: 'w_nades', w_pistols: 'w_carbine', w_double: 'w_trench' };
+  const _sfx = sfx;
+  sfx = function (k) { return _sfx(SND39[k] || k); };
+}
+// everyone gets the Grease Gun and the Twin .45s to try
+if (!META.seen || !META.seen.b39) { META.seen = META.seen || {}; META.seen.b39 = 1; for (const t of ['grease', 'pistols']) META.inv.push({ u: META.nid++, t, r: 0, lv: 1, nw: 1 }); store.set('fr_meta', META); }
+
+// ---------- the four new soldiers: ascendancy paths ----------
+Object.assign(ASC, {
+  commando: [['Night raid', '+15% speed. Start with Run and gun', { spd: .15 }, ['rungun']], ['Silent killer', '+25% crit damage. Start with First strike', { critD: .25 }, ['opener']], ['Spearhead', '+25% damage. Start with Flanker and Momentum', { dmg: .25 }, ['flankers', 'momentum']]],
+  tanker: [['Thick hide', '+20% health. Start with Iron gut', { hp: .2 }, ['irongut']], ['Main gun', '+20% fire rate. Start with AP belt', { rate: .2 }, ['apbelt']], ['Armored column', '+25% damage, +10% armor. Start with Tank call-in', { dmg: .25, armor: .1 }, ['tank']]],
+  chaplain: [['Faith', 'Heal 1 a second. Start with Canteen', { regen: 1 }, ['regen']], ['Shepherd', '+15% health. Start with Call for backup', { hp: .15 }, ['squadup']], ['Miracle', '+20% damage, heal 2 a second. Start with Second wind', { dmg: .2, regen: 2 }, ['second']]],
+  sergeant: [['Squad leader', '+10% damage. Start with Reinforcements', { dmg: .1 }, ['reinf']], ['Chain of command', '+15% fire rate. Start with Call for backup', { rate: .15 }, ['squadup']], ['Born leader', '+20% damage, +15% health. Start with Overwatch', { dmg: .2, hp: .15 }, ['overwatch']]]
+});
+for (const id of ['sergeant', 'chaplain', 'commando', 'tanker']) if (!ALL_CLS.includes(id)) ALL_CLS.push(id);
+
+// ---------- 16 more upgrades ----------
+const hasAI = p => !!(S.run && !S.run.hold && !S.run.war && ((S.run.ai && S.run.ai.length) || p.cls === 'sergeant' || (p.up && p.up.reinf)));
+const UPS39 = [
+  { id: 'opener', n: 'First strike', d: '+40% damage to enemies at full health', max: 2, tag: 'long' },
+  { id: 'retal', n: 'Return fire', d: 'When you get hit, fire a ring of 10 bullets', max: 2, tag: 'tank' },
+  { id: 'fbomb', n: 'Bomber run', d: 'Every 16 seconds a bomb run hits the biggest group', max: 2, tag: 'boom' },
+  { id: 'squadup', n: 'Call for backup', d: 'AI teammates and freed prisoners get +30% damage and health', max: 2, tag: 'sup', ok: hasAI },
+  { id: 'reinf', n: 'Reinforcements', d: 'A rifleman joins you every round', max: 2, tag: 'sup', ok: p => !S.net && !!S.run && !S.run.hold && !S.run.war },
+  { id: 'hotbarrel', n: 'Hot barrel', d: 'Up to +40% damage the longer you keep firing', max: 1, tag: 'gun', only: 'gun' },
+  { id: 'trophy', n: 'Trophy room', d: '+6% damage for each boss beaten this run', max: 1 },
+  { id: 'tracer', n: 'Tracer rounds', d: '+20% range and +5% crit chance', max: 2, tag: 'long', only: 'gun' },
+  { id: 'apbelt', n: 'AP belt', d: '+35% damage to tanks, vehicles and bunkers', max: 2, tag: 'boom' },
+  { id: 'scav', n: 'Scrounger', d: '+2 coins for every kill', max: 1 },
+  { id: 'fragrnd', n: 'Frag rounds', d: 'Enemies you kill burst into shrapnel', max: 1, tag: 'boom' },
+  { id: 'sticky', n: 'Sticky bombs', d: 'Every 6th hit sticks a bomb on the enemy', max: 2, tag: 'boom' },
+  { id: 'overwatch', n: 'Overwatch', d: 'A sniper on the ridge shoots the toughest enemy every few seconds', max: 2, tag: 'long' },
+  { id: 'rocketb', n: 'Rocket barrage', d: 'Every 20 seconds, 6 rockets hit enemies near you', max: 1, tag: 'boom' },
+  { id: 'irongut', n: 'Iron gut', d: '+30 max health and +5% armor', max: 2, tag: 'tank' },
+  { id: 'flankers', n: 'Flanker', d: '+30% damage to enemies that aren\u2019t facing you', max: 2, tag: 'close' }
+];
+for (const u of UPS39) if (!UP[u.id]) { UPS.push(u); UP[u.id] = u; }
+
+// ---------- two more skill branches ----------
+SKILLS.push(
+  { id: 'cmd', n: 'Command', c: '#7fb8ff', list: [['Radio Net', 'aiDmg', .05], ['Buddy Aid', 'aiHp', .06], ['Fire Team', 'aiDmg', .05], ['Quick Pickup', 'aiRev', .15], ['Combat Lifesaver', 'aiHp', .08], ['Suppressing Fire', 'aiDmg', .06], ['Rescue Drills', 'powHp', .15], ['Rally', 'aiRev', .15], ['Iron Squad', 'aiHp', .1], ['Crossfire', 'aiDmg', .07], ['Liberator', 'powHp', .2], ['Veteran NCOs', 'aiDmg', .08], ['Hard Corps', 'aiHp', .12], ['Leave No One', 'aiRev', .2], ['Band of Heroes', 'aiDmg', .1]] },
+  { id: 'vtr', n: 'Veteran', c: '#e8c060', list: [['Finishing Blow', 'execute', .05], ['Opening Shot', 'opener', .06], ['Grit', 'hp', 20], ['Cold Blood', 'execute', .06], ['Ambusher', 'opener', .07], ['Never Quit', 'lastStand', .06], ['Battle Scars', 'armor', .02], ['Coup de Grace', 'execute', .07], ['Alpha Strike', 'opener', .08], ['Last Stand', 'lastStand', .08], ['Old Soldier', 'hp', 40], ['Clean Kill', 'execute', .08], ['First Blood', 'opener', .1], ['Unbroken', 'lastStand', .1], ['Legend of the Line', 'atk', .06]] }
+);
+for (const id of ['cmd', 'vtr']) SK_PARENT[id] = [-1, 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+Object.assign(STAT_N, { aiDmg: 'AI teammate damage', aiHp: 'AI teammate health', aiRev: 'Revive speed', powHp: 'Freed prisoner health', execute: 'Damage to hurt enemies', opener: 'Damage to fresh enemies', lastStand: 'Damage when hurt' });
+Object.assign(SK_ABBR, { aiDmg: 'AI DMG', aiHp: 'AI HP', aiRev: 'REVIVE', powHp: 'POW HP', execute: 'EXEC', opener: 'FIRST', lastStand: 'GRIT' });
+
+// ---------- player hooks ----------
+const b39Base = (p, st) => { const w = wpOf(p); return Math.max(8, w.dmg || (w.sdmg || 20) * .6) * (st ? st.dmg : 1); };
+function b39Pst(p, s) {
+  const u = p.up || {};
+  if (p.cls === 'commando') s.spd *= 1.12;
+  if (u.tracer) { s.range += .2 * u.tracer; s.crit += .05 * u.tracer; }
+  if (u.irongut) s.armor = Math.min(.75, s.armor + .05 * u.irongut);
+  if (p.cls === 'chaplain' && !S.net) s.regen += .8;
+  if (p === S.me) { const m = metaStats(); if (m.lastStand && p.hp < p.mhp * .35) s.rate *= 1 + m.lastStand * .5; }
+  return s;
+}
+function b39Pick(p, id, silent) {
+  if (id === 'irongut') { p.mhp += 30; p.hp += 30; }
+  if (id === 'reinf' && p === S.me && S.scr === 'game' && S.phase !== 'idle') setTimeout(aiReinf, 50);
+}
+function b39HitK(e, src, d) {
+  const p = S.me; if (!p) return 1;
+  const u = p.up, m = metaStats(); let k = 1;
+  const fresh = e.hp >= e.mhp * .999;
+  if (fresh) k *= 1 + .4 * (u.opener || 0) + (m.opener || 0) + (p.cls === 'commando' ? .25 : 0);
+  if (m.execute && e.hp < e.mhp * .3) k *= 1 + m.execute;
+  if (m.lastStand && p.hp < p.mhp * .35) k *= 1 + m.lastStand;
+  if (u.flankers && Math.abs(angDiff(e.ang || 0, Math.atan2(p.y - e.y, p.x - e.x))) > 1.2) k *= 1 + .3 * u.flankers;
+  if (u.hotbarrel) k *= 1 + Math.min(.4, .04 * (p.hotT || 0));
+  if (u.trophy) k *= 1 + .06 * ((S.run && S.run.bossK) | 0);
+  if (u.apbelt) { const a = armorOf(e); if (a === 'armor' || a === 'fort' || a === 'heavy') k *= 1 + .35 * u.apbelt; }
+  if (u.sticky && !(src && (src.sticky || src.splash))) { p.stkN = (p.stkN || 0) + 1; if (p.stkN % (6 - (u.sticky - 1)) === 0) (S.sticky = S.sticky || []).push({ e, t: 1, dmg: d * k * 1.8 }); }
+  return k;
+}
+function b39Hurt(p, d) {
+  const u = p.up;
+  if (u.retal && !(p.retT > S.time)) {
+    p.retT = S.time + 1.4 - .3 * (u.retal - 1);
+    const dm = b39Base(p, pst(p)) * (.7 + .2 * u.retal);
+    for (let i = 0; i < 10; i++) { const a = i * TAU / 10; addPB({ x: p.x + Math.cos(a) * 12, y: p.y + Math.sin(a) * 12, vx: Math.cos(a) * 460, vy: Math.sin(a) * 460, life: .5, dmg: dm, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: p }); }
+    ring(p.x, p.y, '#ffd65a', 30);
+  }
+}
+function b39Kill(e, mine) {
+  if (EN[e.t] && EN[e.t].boss && S.run) S.run.bossK = (S.run.bossK | 0) + 1;
+  if (!mine || !S.me) return;
+  const u = S.me.up;
+  if (u.scav && S.run) S.run.coins = (S.run.coins || 0) + 2;
+  if (u.fragrnd && S.net !== 'guest') { const dm = b39Base(S.me, pst(S.me)) * .6; for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + R(); addPB({ x: e.x, y: e.y, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: .35, dmg: dm, r: 3, kind: 'smg', pierce: 0, bounce: 0, real: true, owner: S.me, sub: 1 }); } }
+}
+// friendly blasts that land after a moment (bomb runs, sticky bombs)
+function fBang(x, y, r, dmg, t) { (S.fBang = S.fBang || []).push({ x, y, r, dmg, t }); }
+function b39Tick(p, dt, st) {
+  if (p !== S.me) return;
+  // friendly blasts and sticky bombs land even between rounds
+  if (S.fBang && S.fBang.length) {
+    for (const b of S.fBang) { b.t -= dt; if (b.t > 0) continue; b.done = 1; boom(b.x, b.y, b.r); S.shake = Math.max(S.shake, 4); sfx('boom'); for (const e of S.en.slice()) if (!e.spawnT && !e.dead && dist2(e.x, e.y, b.x, b.y) < (b.r + e.r) ** 2) hitEnemy(e, b.dmg, { splash: 1, real: true }); }
+    S.fBang = S.fBang.filter(b => !b.done);
+  }
+  if (S.sticky && S.sticky.length) {
+    for (const s of S.sticky) { s.t -= dt; if (s.t > 0 && !s.e.dead) continue; s.done = 1; const x = s.e.x, y = s.e.y; boom(x, y, 40, true); for (const e of S.en.slice()) if (!e.spawnT && !e.dead && dist2(e.x, e.y, x, y) < (44 + e.r) ** 2) hitEnemy(e, s.dmg, { splash: 1, real: true, sticky: 1 }); }
+    S.sticky = S.sticky.filter(s => !s.done);
+  }
+  if (S.phase !== 'fight' || p.dn || (S.pr && !S.pr.done)) { p.hotT = 0; return; }
+  const u = p.up;
+  // hot barrel: counts up while the gun keeps firing
+  if (u.hotbarrel) { if (p.shots !== p.hotS) { p.hotS = p.shots; p.hotLast = S.time; } p.hotT = S.time - (p.hotLast || 0) < .6 ? Math.min(10, (p.hotT || 0) + dt) : Math.max(0, (p.hotT || 0) - dt * 3); }
+  const base = b39Base(p, st);
+  if (u.fbomb) {
+    p.fbT = (p.fbT == null ? 6 : p.fbT) - dt;
+    if (p.fbT <= 0) {
+      let best = null, bn = 0; for (const e of S.en) { if (e.spawnT || e.dead) continue; const n = S.en.filter(o => !o.spawnT && dist2(o.x, o.y, e.x, e.y) < 90 * 90).length; if (n > bn) { bn = n; best = e; } }
+      if (best) { p.fbT = 16 / (1 + .3 * (u.fbomb - 1)); const a = R() * TAU; for (let i = -2; i <= 2; i++) fBang(best.x + Math.cos(a) * i * 42, best.y + Math.sin(a) * i * 42, 46, base * 2.4, .5 + (i + 2) * .12); toast('Bomber run!', 1); }
+      else p.fbT = 1;
+    }
+  }
+  if (u.overwatch) {
+    p.owT = (p.owT == null ? 2 : p.owT) - dt;
+    if (p.owT <= 0) {
+      const tg = S.en.filter(e => !e.spawnT && !e.dead && !enemyHidden(e, p.x, p.y)).sort((a, b) => b.hp - a.hp)[0];
+      p.owT = tg ? 3.4 - .9 * (u.overwatch - 1) : .5;
+      if (tg) { hitEnemy(tg, base * 3.2, { real: true, crit: st.crit, critD: st.critD, bossDmg: st.bossDmg }); spark(tg.x, tg.y, '#ffe14d'); sfx('w_springfield'); if (tg.hp <= 0 && !tg.dead) killEnemy(tg, true); }
+    }
+  }
+  if (u.rocketb) {
+    p.rbT = (p.rbT == null ? 8 : p.rbT) - dt;
+    if (p.rbT <= 0) {
+      const near = S.en.filter(e => !e.spawnT && !e.dead && dist2(e.x, e.y, p.x, p.y) < 340 * 340);
+      if (near.length) { p.rbT = 20; for (let i = 0; i < 6; i++) { const e = near[i % near.length]; S.gren.push({ x0: p.x, y0: p.y, x1: e.x + rnd(-20, 20), y1: e.y + rnd(-20, 20), t: 0, T: .5 + i * .12, real: true, dmg: base * 2, mine: true }); } toast('Rocket barrage!', 1); }
+      else p.rbT = 1;
+    }
+  }
+}
+
+// ---------- harder overall ----------
+{
+  const _hp = hpScale, _dm = dmgScale;
+  hpScale = function () { const k = _hp(); if (!S.run || S.run.hold) return k; return k * 1.12 * (1 + .12 * aiCount()); };
+  dmgScale = function () { const k = _dm(); if (!S.run || S.run.hold) return k; return k * 1.1; };
+}
+
+// ---------- AI teammates ----------
+// Solo only: pick up to 3 (4 for a Sergeant) on the mission screen. They follow you, fight, take hits,
+// and go down. Stand next to a downed teammate to get them up; anyone still down gets up next round.
+const AI_CLS = ['rifle', 'mg', 'medic', 'sniper', 'breach', 'rocket', 'scout'];
+const AI_NAMES = ['Miller', 'Reyes', 'Kowalski', 'Jackson', 'O\u2019Brien', 'Nguyen', 'Garcia', 'Becker', 'Sullivan', 'Washington', 'Russo', 'Hughes', 'Takahashi', 'Patel', 'Romano', 'Carter'];
+const aiCount = () => (S.aiSq || []).filter(a => a.kind === 'ai').length;
+const aiAway = () => !!(S.pr && !S.pr.done) || !!S.drv;
+function aiTargets() { if (!S.aiSq || !S.run || S.run.hold || aiAway()) return []; return S.aiSq.filter(a => !a.dn && a.x != null); }
+function aiPicked() { const a = (UI.opt && Array.isArray(UI.opt.ai)) ? UI.opt.ai.filter(c => AI_CLS.includes(c)) : []; return a.slice(0, 3); }
+function aiStart(o) {
+  S.aiSq = []; S.aiId = 1;
+  if (!S.run) return;
+  if (S.net || o.hold || o.war || S.run.hold || S.run.war) { S.run.ai = null; return; }
+  let list = o.save && Array.isArray(o.save.ai) ? o.save.ai : Array.isArray(o.ai) ? o.ai : aiPicked();
+  list = list.filter(c => AI_CLS.includes(c)).slice(0, 3);
+  if (o.cls === 'sergeant' && !(o.save && Array.isArray(o.save.ai))) list = list.concat([AI_CLS[list.length % 3 === 0 ? 1 : 0]]);
+  S.run.ai = list.length ? list : null;
+}
+function aiMake(cls, kind, x, y) {
+  const m = metaStats(), ch = (S.run && S.run.chap) || 1, u = (S.me && S.me.up) || {};
+  const hpK = (1 + .32 * (ch - 1)) * (1 + (kind === 'pow' ? (m.powHp || 0) : (m.aiHp || 0))) * (1 + .3 * (u.squadup || 0)) * (S.me && S.me.cls === 'sergeant' ? 1.15 : 1);
+  const mhp = Math.round((CLASSES[cls] || CLASSES.rifle).hp * (kind === 'pow' ? .8 : 1) * hpK);
+  const id = S.aiId = (S.aiId | 0) + 1;
+  return { id, kind, cls, wp: kind === 'pow' ? 'carbine' : (CLASSES[cls] || {}).sig || 'garand', name: kind === 'pow' ? 'Freed POW' : AI_NAMES[(id * 7 + ch) % AI_NAMES.length], x, y, hp: mhp, mhp, aim: -Math.PI / 2, cd: .5 + R(), shots: 0, dn: false, rev: 0, moving: false, slot: 0 };
+}
+// every phone runs this when a round starts; the host (or a solo player) places the squad
+function aiRoom() {
+  if (!S.run) return;
+  if (S.net === 'guest') { S.aiSq = []; return; }
+  if (S.run.hold || S.run.war) { S.aiSq = []; return; }
+  S.aiSq = (S.aiSq || []).filter(a => a.kind === 'ai');
+  // the squad you picked: everyone back on their feet, half health if they were down
+  const want = S.run.ai || [];
+  for (let i = 0; i < want.length; i++) if (!S.aiSq.find(a => a.slot === i)) { const a = aiMake(want[i], 'ai', 0, 0); a.slot = i; S.aiSq.push(a); }
+  // reinforcements: fresh riflemen every round
+  const nR = (S.me && S.me.up && !S.net ? S.me.up.reinf | 0 : 0);
+  for (let i = 0; i < nR; i++) { const a = aiMake('rifle', 'reinf', 0, 0); a.name = 'Reinforcement'; S.aiSq.push(a); }
+  const off = [[-46, 34], [46, 34], [0, 58], [-80, 10], [80, 10], [-30, 80]];
+  S.aiSq.forEach((a, i) => { const o = off[i % off.length]; a.x = clamp(SPAWN.x + o[0], WALL + 20, W - WALL - 20); a.y = clamp(SPAWN.y + o[1] - 70, DOOR_Y + 40, H - WALL - 20); a.aim = -Math.PI / 2; a.gx = null; if (a.dn) { a.dn = false; a.hp = Math.round(a.mhp * .5); } a.rev = 0; a.stuckT = 0; });
+}
+function aiReinf() { if (!S.run || S.net || S.run.hold || S.run.war || !S.me) return; const a = aiMake('rifle', 'reinf', S.me.x + 30, S.me.y + 30); a.name = 'Reinforcement'; (S.aiSq = S.aiSq || []).push(a); }
+const AI_PROF = { rifle: { r: 360, k: 1 }, mg: { r: 330, k: .55, cd: .45 }, medic: { r: 300, k: .8 }, sniper: { r: 520, k: 2.4, cd: 2.4, pierce: 1 }, breach: { r: 170, k: .7, pel: 4 }, rocket: { r: 380, k: 1.6, cd: 2.2, splash: 1 }, scout: { r: 320, k: .9, spd: 1.2 } };
+const aiDmg = a => { const m = metaStats(), u = (S.me && S.me.up) || {}, ch = (S.run && S.run.chap) || 1, w = WEAPONS[a.wp] || WEAPONS.garand; return Math.max(6, w.dmg || 20) * .6 * (1 + .3 * (ch - 1)) * (1 + (m.aiDmg || 0)) * (1 + .3 * (u.squadup || 0)) * (S.me && S.me.cls === 'sergeant' ? 1.25 : 1) * (a.kind === 'pow' ? .8 : 1); };
+function aiTick(dt) {
+  if (!S.aiSq || !S.aiSq.length || !S.run || S.run.hold || S.net === 'guest') return;
+  const me = S.me, fight = S.phase === 'fight';
+  if (aiAway()) return;
+  const live = S.aiSq.filter(a => !a.dn), ds = S.run.dmgS || 1, m = metaStats(), chap = me && me.cls === 'chaplain';
+  for (const a of S.aiSq) {
+    if (a.dn) {
+      // a downed teammate: stand next to them to get them up
+      const near = me && !me.dn && dist2(me.x, me.y, a.x, a.y) < 44 * 44;
+      a.rev = near ? a.rev + dt * (1 + (m.aiRev || 0)) * (chap ? 2 : 1) : Math.max(0, a.rev - dt * .5);
+      if (a.rev >= 1.6) { a.dn = false; a.hp = Math.round(a.mhp * .5); a.rev = 0; ring(a.x, a.y, '#9fe36a', 26); toast(a.name + ' is back up!', 1.2); sfx('shield'); }
+      continue;
+    }
+    const P = AI_PROF[a.cls] || AI_PROF.rifle, slot = live.indexOf(a);
+    const tgt = fight ? nearestEnemy(a.x, a.y, P.r, true) || nearestEnemy(a.x, a.y, P.r * .6, false) : null;
+    // move: stay in a loose ring around the player, strafe while shooting, back off from anyone too close
+    a.mvT = (a.mvT || 0) - dt;
+    const lead = me && !me.dn ? me : { x: SPAWN.x, y: SPAWN.y };
+    if (a.mvT <= 0 || a.gx == null) {
+      a.mvT = 1.2 + R() * 1.2;
+      const ang = (me ? me.aim : -Math.PI / 2) + Math.PI + (slot - (live.length - 1) / 2) * .9, dist = a.cls === 'sniper' ? 110 : a.cls === 'breach' ? 45 : 70;
+      a.gx = lead.x + Math.cos(ang) * dist + rnd(-14, 14); a.gy = lead.y + Math.sin(ang) * dist + rnd(-14, 14);
+      if (a.kind === 'pow' && !me) { a.gx = a.x; a.gy = a.y; }
+    }
+    let gx = a.gx, gy = a.gy;
+    if (tgt) {
+      const side = Math.atan2(tgt.y - a.y, tgt.x - a.x) + Math.PI / 2, sw = Math.sin(S.time * 1.6 + a.id * 2.3) * 20;
+      gx += Math.cos(side) * sw; gy += Math.sin(side) * sw;
+      if (dist2(tgt.x, tgt.y, a.x, a.y) < 70 * 70 && a.cls !== 'breach') { const k = Math.atan2(a.y - tgt.y, a.x - tgt.x); gx = a.x + Math.cos(k) * 50; gy = a.y + Math.sin(k) * 50; }
+    }
+    gx = clamp(gx, WALL + 16, W - WALL - 16); gy = clamp(gy, DOOR_Y + 30, H - WALL - 16);
+    const dx = gx - a.x, dy = gy - a.y, d = Math.hypot(dx, dy), ox = a.x, oy = a.y;
+    a.moving = d > 8;
+    if (a.moving) { const s = Math.min(d, 96 * (P.spd || 1) * dt); a.x += dx / d * s; a.y += dy / d * s; collideCircle(S.rm, a, 10, false, false); }
+    // wedged behind cover or left far behind: catch up next to the player
+    const far = me && !me.dn && dist2(a.x, a.y, me.x, me.y) > 380 * 380, stuck = a.moving && Math.abs(a.x - ox) + Math.abs(a.y - oy) < 96 * dt * .2;
+    a.stuckT = far || stuck ? (a.stuckT || 0) + dt : 0;
+    if (a.stuckT > 2.5 && me && !me.dn) { a.stuckT = 0; const k = me.aim + Math.PI + rnd(-.6, .6); for (let i = 0; i < 6; i++) { const x = me.x + Math.cos(k + i) * 40, y = me.y + Math.sin(k + i) * 40; if (!S.rm.block[navCell(x, y)]) { a.x = x; a.y = y; break; } } a.gx = null; }
+    // shoot
+    if (tgt) {
+      const ta = Math.atan2(tgt.y - a.y, tgt.x - a.x); a.aim += angDiff(a.aim, ta) * Math.min(1, dt * 9);
+      a.cd -= dt;
+      if (a.cd <= 0 && Math.abs(angDiff(a.aim, ta)) < .35) {
+        const w = WEAPONS[a.wp] || WEAPONS.garand; a.cd = P.cd || (1 / Math.max(.6, w.rate * .62)); a.shots++;
+        const dm = aiDmg(a) * P.k;
+        if (P.splash) S.gren.push({ x0: a.x, y0: a.y, x1: tgt.x + rnd(-10, 10), y1: tgt.y + rnd(-10, 10), t: 0, T: .55, real: true, dmg: dm, mine: false, ai: 1 });
+        else for (let i = 0; i < (P.pel || 1); i++) { const sa = a.aim + rnd(-.06, .06) + (P.pel ? (i - (P.pel - 1) / 2) * .16 : 0); addPB({ x: a.x + Math.cos(sa) * 12, y: a.y + Math.sin(sa) * 12, vx: Math.cos(sa) * 480, vy: Math.sin(sa) * 480, life: P.r / 480 + .1, dmg: dm, r: 3, kind: P.pel ? 'pel' : a.cls === 'sniper' ? 'snipe' : 'smg', pierce: P.pierce || 0, bounce: 0, real: true, ai: 1, owner: a, thru: 1 }); }
+        if (S.time - (S.aiSnd || 0) > .12) { S.aiSnd = S.time; sfx('w_' + a.wp); }
+      }
+    } else if (me) a.aim += angDiff(a.aim, me.aim) * Math.min(1, dt * 2);
+    // medics patch up whoever's near; a chaplain player heals the whole squad
+    if (a.cls === 'medic' && fight) { for (const b of S.aiSq) if (!b.dn && dist2(a.x, a.y, b.x, b.y) < 120 * 120) b.hp = Math.min(b.mhp, b.hp + 3 * dt); if (me && !me.dn && dist2(a.x, a.y, me.x, me.y) < 120 * 120) me.hp = Math.min(me.mhp, me.hp + 2 * dt); }
+    if (chap && fight) a.hp = Math.min(a.mhp, a.hp + 2 * dt);
+  }
+  // incoming fire hurts them
+  for (const t of S.aiSq) {
+    if (t.dn) continue;
+    for (const b of S.eb) if (!b.gone && dist2(b.x, b.y, t.x, t.y) < (10 + (EB_KIND[b.k] ? EB_KIND[b.k].r : 4)) ** 2) { b.gone = true; t.hp -= (EB_KIND[b.k] ? EB_KIND[b.k].dmg : 10) * ds * .8; spark(b.x, b.y, '#ffb12b'); }
+    for (const e of S.en) if (!e.spawnT && !EN[e.t].fly && dist2(e.x, e.y, t.x, t.y) < (e.r + 14) ** 2) t.hp -= EN[e.t].touch * ds * dt;
+    for (const h of S.hz) if (!h.aiDone && S.time >= h.land && dist2(h.x, h.y, t.x, t.y) < (h.r + 10) ** 2) t.hp -= 30 * ds;
+    if (t.hp <= 0) { t.hp = 0; t.dn = true; t.rev = 0; burst(t.x, t.y, '#888', 14); toast(t.kind === 'pow' ? 'A freed prisoner is down! Stand close to help' : t.name + ' is down! Stand close to get them up', 2); sfx('hurt'); }
+  }
+  for (const h of S.hz) if (S.time >= h.land) h.aiDone = true;
+}
+// 2D view and name tags
+function aiDraw2D(g) {
+  if (S.resc && S.resc.cages) for (const c of S.resc.cages) if (!c.open) { g.fillStyle = '#6b4a2a'; g.fillRect(c.x - 18, c.y - 18, 36, 36); g.strokeStyle = '#3a3d40'; g.lineWidth = 3; for (let i = -12; i <= 12; i += 8) { g.beginPath(); g.moveTo(c.x + i, c.y - 18); g.lineTo(c.x + i, c.y + 18); g.stroke(); } drawSoldier(g, c.x, c.y, Math.PI / 2, 'rifle', {}); }
+  if (!S.aiSq || aiAway() || (S.run && S.run.hold)) return;
+  for (const a of S.aiSq) { if (a.x == null) continue; g.globalAlpha = a.dn ? .45 : 1; drawSoldier(g, a.x, a.y, a.aim, a.cls, {}); g.globalAlpha = 1; }
+}
+function aiOverlay(g, T) {
+  g.textAlign = 'center'; g.font = '700 11px "Barlow Condensed",sans-serif';
+  if (S.resc && S.resc.cages) for (const c of S.resc.cages) {
+    if (c.open) continue;
+    const [sx, sy] = T(c.x, c.y, 6.5), k = clamp((c.prog || 0) / RESC_T, 0, 1);
+    g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(k > 0 ? 'Freeing…' : 'Prisoner', sx, sy - 8); g.fillStyle = '#ffe9a8'; g.fillText(k > 0 ? 'Freeing…' : 'Prisoner', sx, sy - 8);
+    if (k > 0) { g.fillStyle = '#000a'; g.fillRect(sx - 18, sy - 2, 36, 6); g.fillStyle = '#9fe36a'; g.fillRect(sx - 17, sy - 1, 34 * k, 4); }
+  }
+  if (!S.aiSq || aiAway() || (S.run && S.run.hold)) return;
+  for (const a of S.aiSq) {
+    if (a.x == null) continue;
+    const [sx, sy] = T(a.x, a.y, 5), w = 30, k = clamp(a.hp / a.mhp, 0, 1);
+    if (a.dn) {
+      const r = clamp((a.rev || 0) / 1.6, 0, 1);
+      g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText('Help ' + a.name, sx, sy - 4); g.fillStyle = '#ff9a8a'; g.fillText('Help ' + a.name, sx, sy - 4);
+      g.fillStyle = '#000a'; g.fillRect(sx - w / 2 - 1, sy, w + 2, 6); g.fillStyle = '#9fe36a'; g.fillRect(sx - w / 2, sy + 1, w * r, 4);
+      continue;
+    }
+    g.fillStyle = '#000a'; g.fillRect(sx - w / 2 - 1, sy - 1, w + 2, 6); g.fillStyle = k > .35 ? '#7fd4ff' : '#ff5a3a'; g.fillRect(sx - w / 2, sy, w * k, 4);
+    g.lineWidth = 3; g.strokeStyle = '#000b'; g.strokeText(a.name, sx, sy - 4); g.fillStyle = '#e8f6ff'; g.fillText(a.name, sx, sy - 4);
+  }
+}
+// squads: the host sends freed prisoners (and any AI) to the guests
+function aiNetOut(base) {
+  if (S.aiSq && S.aiSq.length && !aiAway()) base.ai = S.aiSq.slice(0, 8).flatMap(a => [a.id, Math.round(a.x), Math.round(a.y), a.dn ? -1 : Math.round(100 * a.hp / a.mhp), ((Math.round(a.aim * 57.3) % 360) + 360) % 360, Math.max(0, AI_CLS.indexOf(a.cls)), (a.kind === 'pow' ? 1 : 0) | (a.moving ? 2 : 0), a.shots % 1000]);
+  if (S.resc && S.resc.cages) base.rc = S.resc.cages.map(c => c.open ? -1 : Math.round((c.prog || 0) * 10));
+}
+function aiNetIn(pr) {
+  if (S.net !== 'guest') return;
+  if (S.resc && S.resc.cages && Array.isArray(pr.rc)) pr.rc.forEach((v, i) => { const c = S.resc.cages[i]; if (!c) return; if (v === -1 && !c.open) { c.open = true; burst(c.x, c.y, '#c9a24a', 12); } else if (v >= 0) c.prog = v / 10; });
+  if (!Array.isArray(pr.ai)) { if (S.aiSq && S.aiSq.length && !pr.ai) S.aiSq = []; return; }
+  const old = new Map((S.aiSq || []).map(a => [a.id, a])), list = [], nn = v => (Number.isFinite(+v) ? +v : 0);
+  for (let i = 0; i + 7 < pr.ai.length; i += 8) {
+    const id = nn(pr.ai[i]), a = old.get(id) || { id, x: nn(pr.ai[i + 1]), y: nn(pr.ai[i + 2]), mhp: 100 };
+    a.tx = nn(pr.ai[i + 1]); a.ty = nn(pr.ai[i + 2]); const h = nn(pr.ai[i + 3]); a.dn = h < 0; a.hp = Math.max(0, h); a.mhp = 100;
+    a.aim = nn(pr.ai[i + 4]) / 57.3; a.cls = AI_CLS[nn(pr.ai[i + 5])] || 'rifle'; const f = nn(pr.ai[i + 6]); a.kind = f & 1 ? 'pow' : 'ai'; a.moving = !!(f & 2); a.shots = nn(pr.ai[i + 7]);
+    a.name = a.kind === 'pow' ? 'Freed POW' : 'Teammate'; a.wp = a.kind === 'pow' ? 'carbine' : (CLASSES[a.cls] || {}).sig;
+    list.push(a);
+  }
+  S.aiSq = list;
+}
+function aiGuestTick(dt) { if (S.net !== 'guest' || !S.aiSq) return; for (const a of S.aiSq) if (a.tx != null) { a.x += (a.tx - a.x) * Math.min(1, dt * 8); a.y += (a.ty - a.y) * Math.min(1, dt * 8); } }
+
+// the mission screen: pick your AI squad
+function aiRowRender() {
+  const wrap = document.getElementById('chapWrap'); if (!wrap) return;
+  let el = document.getElementById('aiRow');
+  if (!el) { el = document.createElement('div'); el.id = 'aiRow'; const md = document.getElementById('modes'); if (md && md.parentNode) md.parentNode.insertBefore(el, md.nextSibling); else wrap.appendChild(el); }
+  if (UI.clsMode !== 'solo') { el.style.display = 'none'; return; }
+  el.style.display = '';
+  const list = aiPicked(), sg = UI.cls === 'sergeant';
+  el.innerHTML = `<div class="aiHd"><b>AI teammates</b><span>${list.length ? 'Tap a teammate to change their job' : 'Fight alongside computer squadmates'}</span></div>
+    <div class="aiN">${[0, 1, 2, 3].map(n => `<button data-n="${n}" class="${list.length === n ? 'sel' : ''}">${n ? n : 'Off'}</button>`).join('')}</div>
+    ${list.length ? `<div class="aiL">${list.map((c, i) => `<button data-i="${i}"><canvas></canvas><small>${esc(CLASSES[c].name)}</small></button>`).join('')}</div>` : ''}
+    ${sg ? '<p class="muted" style="margin:4px 0 0;font-size:13px">Sergeant: one more rifleman or gunner joins you.</p>' : list.length ? '<p class="muted" style="margin:4px 0 0;font-size:13px">Enemies get a bit tougher for each teammate.</p>' : ''}`;
+  el.querySelectorAll('.aiN button').forEach(b => b.onclick = () => { const n = +b.dataset.n, cur = aiPicked(); const nx = cur.slice(0, n); while (nx.length < n) nx.push(AI_CLS[nx.length % AI_CLS.length]); UI.opt.ai = nx; store.set('fr_opt', UI.opt); sfx('pick'); aiRowRender(); });
+  el.querySelectorAll('.aiL button').forEach(b => { portrait(b.querySelector('canvas'), list[+b.dataset.i]); b.onclick = () => { const cur = aiPicked(), i = +b.dataset.i; cur[i] = AI_CLS[(AI_CLS.indexOf(cur[i]) + 1) % AI_CLS.length]; UI.opt.ai = cur; store.set('fr_opt', UI.opt); sfx('pick'); aiRowRender(); }; });
+}
+{
+  const _rm = renderModes;
+  renderModes = function (el) { _rm(el); if (el && el.id === 'modes') aiRowRender(); };
+  const _sci = showClsInfo;
+  showClsInfo = function (l) { _sci(l); if (document.getElementById('aiRow')) aiRowRender(); };
+}
+
+// ---------- rescue mission: free the prisoners from their cages ----------
+const RESC_T = 1.8;
+const rescRound = () => !!(S.run && !S.run.hold && !S.run.war && S.run.room === specRoom('rescue') && !(S.rm && (S.rm.boss || S.rm.house)) && !S.esc && !S.drv && !S.pr && !S.cap);
+function rescSetup() {
+  S.resc = null; if (!rescRound()) return;
+  const r = rng((S.rm.seed | 0) * 11 + 4242), cages = [], n = 3;
+  for (let i = 0; i < n; i++) {
+    let x = 0, y = 0;
+    for (let k = 0; k < 40; k++) {
+      x = WALL + 50 + r() * (W - 2 * WALL - 100); y = DOOR_Y + 70 + r() * (H * .55 - DOOR_Y);
+      if (S.rm.block[navCell(x, y)] || S.rm.block[navCell(x + 20, y)] || S.rm.block[navCell(x - 20, y)]) continue;
+      if (cages.some(c => dist2(c.x, c.y, x, y) < 120 * 120)) continue;
+      break;
+    }
+    cages.push({ i, x: Math.round(x), y: Math.round(y), open: false, prog: 0 });
+  }
+  S.resc = { cages, done: false, freed: 0 }; S.botRc = null;
+  setTimeout(() => banner('Rescue!', 'Our boys are locked in cages. Stand next to each cage to free them, then keep them alive'), 60);
+}
+function rescPlan(n) {
+  if (!S.resc) return;
+  const ch = S.run.chap, k = 2 + Math.floor(ch / 3) + (n - 1), pool = ['grunt', 'smgE', 'shotE'].concat(ch >= 3 ? ['gunner', 'sturm'] : []).concat(ch >= 6 ? ['heavy'] : []);
+  for (const c of S.resc.cages) for (let i = 0; i < k; i++) { const a = i * TAU / k, x = clamp(c.x + Math.cos(a) * 60, WALL + 20, W - WALL - 20), y = clamp(c.y + Math.sin(a) * 50, DOOR_Y + 20, H - 80); if (!S.rm.block[navCell(x, y)]) S.spawnQ.push({ t: .5 + i * .1, type: pool[Math.floor(R() * pool.length)], x, y }); }
+}
+function rescTick(dt) {
+  const RS = S.resc; if (!RS || RS.done || S.net === 'guest') return;
+  const pl = playersAlive();
+  for (const c of RS.cages) {
+    if (c.open) continue;
+    const near = pl.filter(p => dist2(p.x, p.y, c.x, c.y) < 46 * 46).length;
+    c.prog = near ? c.prog + dt * (1 + .5 * (near - 1)) : Math.max(0, c.prog - dt * .4);
+    if (c.prog >= RESC_T) {
+      c.open = true; RS.freed++; burst(c.x, c.y, '#c9a24a', 16); sfx('door');
+      const a = aiMake(['rifle', 'mg', 'scout'][c.i % 3], 'pow', c.x, c.y + 6); (S.aiSq = S.aiSq || []).push(a);
+      S.run.coins = (S.run.coins || 0) + 10 + 4 * S.run.chap;
+      toast('Prisoner freed! ' + (RS.cages.length - RS.freed ? (RS.cages.length - RS.freed) + ' to go' : 'Now clear the area'), 1.6);
+    }
+  }
+  if (RS.cages.every(c => c.open)) RS.done = true;
+}
+// test bots: once the area is mostly clear, walk to the nearest locked cage and wait there
+function rescBot(p) {
+  const RS = S.resc; if (!RS || RS.done) return null;
+  if (S.en.filter(e => !e.spawnT && !e.dead).length > 2) return null;
+  const c = RS.cages.filter(c => !c.open).sort((a, b) => dist2(a.x, a.y, p.x, p.y) - dist2(b.x, b.y, p.x, p.y))[0]; if (!c) return null;
+  if (dist2(c.x, c.y, p.x, p.y) < 30 * 30) return { x: 0, y: 0 };
+  if (!S.botRc || S.botRcI !== c.i) { S.botRcI = c.i; S.botRc = bfs(S.rm, [navCell(c.x, c.y)]); }
+  return followPath(p, S.botRc, c.x, c.y);
+}
+const rescBlocks = () => !!(S.resc && !S.resc.cages.every(c => c.open));
+// at the end of the round: every prisoner still standing pays out, and saving all of them earns an upgrade
+function rescReward() {
+  const RS = S.resc; if (!RS || RS.paid) return; RS.paid = 1;
+  const pows = (S.aiSq || []).filter(a => a.kind === 'pow'), alive = pows.filter(a => !a.dn).length, all = RS.cages.length;
+  if (!pows.length) return;
+  if (S.run) S.run.coins = (S.run.coins || 0) + alive * (8 + 3 * S.run.chap);
+  statAdd('pows', alive);
+  if (alive >= all && S.me) {
+    let id = null; try { const o = offerPicks(S.me); id = o && o[0]; } catch (e) { id = null; }
+    if (id) { applyPick(S.me, id); setTimeout(() => banner('Every prisoner made it out', (UP[id] ? UP[id].n : 'New upgrade') + ' is yours'), 300); }
+  } else setTimeout(() => toast(alive + ' of ' + all + ' prisoners made it. Save them all for a bonus upgrade', 2.2), 300);
+}
+{
+  const _op = onPhase;
+  onPhase = function (old, ph) { _op(old, ph); if (old === 'fight' && (ph === 'pick' || ph === 'door') && S.resc) rescReward(); };
+}
+
+// ---------- the new enemies and bosses ----------
+function b39AI(e, p, toP, dp, dt, slow, d, sight, late) {
+  switch (e.t) {
+    case 'shotE': { // shotgunner: closes in, braces, then a wide blast
+      if (e.st === 1) { e.ang = toP; if (e.stT <= 0) { e.st = 0; e.cd = rnd(1.5, 1.9); for (let i = -3; i <= 3; i++) shootEB(e.x, e.y, toP + i * .12 + rnd(-.03, .03), 210, 0); sfx('eshot'); } return; }
+      if (dp > (late ? 50 : 120) || !sight) e.ang = steer(e, flankX(e, p, toP, dp), flankY(e, p, toP, dp), d.spd * slow, dt); else e.ang = toP;
+      if (e.cd <= 0 && sight && dp < 175) { e.st = 1; e.stT = .45; }
+      return;
+    }
+    case 'sturm': { // assault trooper: dives to the side, then a 4-round burst
+      if (e.st === 2) { e.x += Math.cos(e.dash) * 230 * slow * dt; e.y += Math.sin(e.dash) * 230 * slow * dt; if (e.stT <= 0) { e.st = 3; e.stT = .5; e.bn = 4; e.bT = 0; } return; }
+      if (e.st === 3) { e.ang = toP; e.bT -= dt; if (e.bT <= 0 && e.bn > 0) { e.bT = .1; e.bn--; shootEB(e.x, e.y, toP + rnd(-.08, .08), 200, 0); sfx('eshot'); } if (e.stT <= 0 && e.bn <= 0) { e.st = 0; e.cd = rnd(2, 2.6); } return; }
+      if (dp > (late ? 60 : 210) || !sight) e.ang = steer(e, flankX(e, p, toP, dp), flankY(e, p, toP, dp), d.spd * slow, dt); else e.ang = toP;
+      if (e.cd <= 0 && sight && dp < 300) { e.st = 2; e.stT = .32; e.dash = toP + (R() < .5 ? 1 : -1) * Math.PI / 2; }
+      return;
+    }
+    case 'kommando': { // commando: unseen until close, then a fast knife rush and a grenade
+      if (e.sneak == null) e.sneak = 1;
+      if (e.sneak) { e.hid = 1; e.ang = steer(e, p.x, p.y, d.spd * .55 * slow, dt); if (dp < 120 || e.hp < e.mhp) { e.sneak = 0; e.hid = 0; e.st = 1; e.stT = .3; sfx('bark'); addNum(e.x, e.y - 24, '!', '#ff5a3a'); } return; }
+      if (e.st === 1) { if (e.stT <= 0) e.st = 0; return; }
+      if (e.st === 2) { e.x -= Math.cos(toP) * d.spd * .8 * slow * dt; e.y -= Math.sin(toP) * d.spd * .8 * slow * dt; if (e.stT <= 0) e.st = 0; return; }
+      if (dp < e.r + 18) { e.st = 2; e.stT = .8; return; } // a slash, then he backs off for a moment
+      e.ang = steer(e, p.x, p.y, d.spd * 1.1 * slow, dt);
+      if (e.cd <= 0 && dp < 220 && dp > 90) { e.cd = rnd(4, 5); lobShell(e.x, e.y, p.x + rnd(-10, 10), p.y + rnd(-10, 10), 34, .9); }
+      return;
+    }
+    case 'stuka': { // dive bomber: screams across the field in a straight line dropping bombs, then comes around
+      if (!e.run) { e.run = 1; e.st = 0; e.stT = rnd(1, 2); }
+      if (e.st === 0) { const cx = clamp(p.x, WALL + 40, W - WALL - 40); e.x += (cx - e.x) * dt * .8; e.y += ((DOOR_Y + 40) - e.y) * dt * .8; e.ang = Math.PI / 2; if (e.stT <= 0) { e.st = 1; e.ang = Math.atan2(p.y - e.y, p.x - e.x); e.bT = .25; e.bn = 0; sfx('dive'); } return; }
+      e.x += Math.cos(e.ang) * d.spd * slow * dt; e.y += Math.sin(e.ang) * d.spd * slow * dt;
+      e.bT -= dt; if (e.bT <= 0 && e.bn < 5) { e.bT = .2; e.bn++; lobShell(e.x, e.y, e.x + Math.cos(e.ang) * 40, e.y + Math.sin(e.ang) * 40, 30, .8); }
+      if (e.x < WALL + e.r + 4 || e.x > W - WALL - e.r - 4 || e.y < DOOR_Y + e.r + 4 || e.y > H - WALL - e.r - 4) { e.st = 0; e.stT = rnd(2.4, 3.4); }
+      return;
+    }
+    case 'flamtank': { // flame tank: rolls in and hoses fire in a wide arc
+      e.ang += angDiff(e.ang, toP) * Math.min(1, dt * 1.5);
+      if (dp > 90 || !sight) { e.x += Math.cos(e.ang) * d.spd * slow * dt; e.y += Math.sin(e.ang) * d.spd * slow * dt; }
+      if (e.st === 1) { e.bT = (e.bT || 0) - dt; if (e.bT <= 0) { e.bT = .06; for (const s of [-1, 1]) shootEB(e.x + Math.cos(e.ang) * 22, e.y + Math.sin(e.ang) * 22, e.ang + s * rnd(0, .4), rnd(140, 190), 4); } if (e.stT <= 0) { e.st = 0; e.cd = rnd(1.4, 2); } }
+      else if (e.cd <= 0 && sight && dp < 160) { e.st = 1; e.stT = 1.6; }
+      else if (e.cd <= 0 && sight && dp < 380) { e.cd = rnd(2.4, 3); shootEB(e.x, e.y, toP, 170, 1); }
+      return;
+    }
+    case 'railgun': return bossRail(e, p, toP, dt, slow);
+    case 'behemoth': return bossBehemoth(e, p, toP, dp, dt, slow);
+    case 'ace': return bossAce(e, p, toP, dt, slow);
+  }
+}
+// Rail Gun: a huge gun on a track across the top. Giant shells, sweeping fire and troops off the train
+function bossRail(e, p, toP, dt, slow) {
+  const bb = bossBox(); e.phT = (e.phT || 0) + dt; e.ph = e.ph | 0;
+  const ty = bb.top + 110, tx = bb.cx + Math.sin(S.time * .35) * (bb.w / 2 - 80);
+  e.x += (tx - e.x) * dt * .9 * slow; e.y += (ty - e.y) * dt * 1.5; e.ang += angDiff(e.ang, toP) * Math.min(1, dt * 1.5);
+  const fast = e.mk > 1.2 ? .8 : 1;
+  if (e.ph === 0) { // the big gun: one huge shell at each player, then a ring of smaller ones around it
+    if (e.cd <= 0) { e.cd = 2.6 * fast; for (const q of playersAlive()) { lobShell(e.x, e.y, q.x, q.y, 70, 1.6); for (let i = 0; i < 6; i++) { const a = i * TAU / 6; lobShell(e.x, e.y, q.x + Math.cos(a) * 95, q.y + Math.sin(a) * 95, 30, 2); } } S.shake = Math.max(S.shake, 5); sfx('boom'); }
+    if (e.phT > 6) { e.ph = 1; e.phT = 0; e.cd = .4; }
+  } else if (e.ph === 1) { // sweeping machine guns
+    if (e.cd <= 0) { e.cd = .09 * fast; const sw = Math.sin(e.phT * 2) * 1.1; shootEB(e.x - 26, e.y + 10, Math.PI / 2 + sw, 180, 0); shootEB(e.x + 26, e.y + 10, Math.PI / 2 - sw, 180, 0); }
+    if (e.phT > 3.2) { e.ph = 2; e.phT = 0; e.cd = .5; }
+  } else { // troops jump off the train
+    if (e.cd <= 0) { e.cd = 9; if (S.en.length < 9) for (let i = 0; i < 3; i++) { const sp = freeSpot(bb.top + 120, bb.top + bb.h * .45, playersAlive(), false); S.spawnQ.push({ t: .2 + i * .2, type: ['grunt', 'smgE', 'shotE'][i], x: sp.x, y: sp.y }); } sfx('whistle'); }
+    if (e.phT > 1.5) { e.ph = 0; e.phT = 0; e.cd = 1; }
+  }
+}
+// Behemoth: a giant two-turret tank. Twin streams, a flamethrower up close and a crushing charge
+function bossBehemoth(e, p, toP, dp, dt, slow) {
+  e.phT = (e.phT || 0) + dt; e.ph = e.ph | 0; const fast = e.mk > 1.2 ? .8 : 1;
+  if (e.st === 2) { // charge
+    const ox = e.x, oy = e.y; e.x += Math.cos(e.ang) * 260 * dt; e.y += Math.sin(e.ang) * 260 * dt; collideCircle(S.rm, e, e.r, false, false);
+    if (e.stT <= 0 || Math.abs(e.x - ox) + Math.abs(e.y - oy) < 260 * dt * .5) { e.st = 0; S.shake = 10; boom(e.x + Math.cos(e.ang) * 30, e.y + Math.sin(e.ang) * 30, 40); for (let i = 0; i < 12; i++) shootEB(e.x, e.y, i * TAU / 12, 140, 1); e.phT = 0; e.ph = 0; }
+    return;
+  }
+  if (e.st === 1) { e.ang += angDiff(e.ang, toP) * Math.min(1, dt * 3); if (e.stT <= 0) { e.st = 2; e.stT = 1.4; } return; }
+  e.ang += angDiff(e.ang, toP) * Math.min(1, dt * 1.2);
+  if (dp > 120) { e.x += Math.cos(e.ang) * 22 * slow * dt; e.y += Math.sin(e.ang) * 22 * slow * dt; }
+  if (dp < 130) { e.fT = (e.fT || 0) - dt; if (e.fT <= 0) { e.fT = .08; shootEB(e.x + Math.cos(e.ang) * 30, e.y + Math.sin(e.ang) * 30, e.ang + rnd(-.35, .35), rnd(150, 200), 4); } }
+  if (e.ph === 0) { if (e.cd <= 0) { e.cd = .22 * fast; e.tw = (e.tw || 0) + 1; const s = e.tw % 2 ? 1 : -1; shootEB(e.x + Math.cos(e.ang + s * 1.3) * 24, e.y + Math.sin(e.ang + s * 1.3) * 24, toP + s * .12 + rnd(-.05, .05), 175, 2); } if (e.phT > 3) { e.ph = 1; e.phT = 0; e.cd = .5; } }
+  else if (e.ph === 1) { if (e.cd <= 0) { e.cd = .9 * fast; for (let i = -2; i <= 2; i++) shootEB(e.x, e.y, toP + i * .2, 140, 5); } if (e.phT > 2.8) { e.ph = 2; e.phT = 0; } }
+  else { e.st = 1; e.stT = 1; e.ph = 0; e.phT = 0; addNum(e.x, e.y - 40, 'CHARGE', '#ff5a3a', true); sfx('bosshorn'); }
+}
+// Fighter Ace: fast strafing runs from one side to the other, bombs on the way out, then a tight circle
+function bossAce(e, p, toP, dt, slow) {
+  const bb = bossBox(); e.phT = (e.phT || 0) + dt;
+  if (e.st == null || e.st === 0) {
+    e.orbit = (e.orbit || 0) + dt * 1.1 * slow; const tx = bb.cx + Math.cos(e.orbit) * (bb.w / 2 - 80), ty = bb.top + bb.h * .35 + Math.sin(e.orbit) * bb.h * .18;
+    e.x += (tx - e.x) * dt * 2; e.y += (ty - e.y) * dt * 2; e.ang = Math.atan2(ty - e.y, tx - e.x) || toP;
+    if (e.cd <= 0) { e.cd = .8; for (let i = -1; i <= 1; i++) shootEB(e.x, e.y, toP + i * .1, 200, 2); }
+    if (e.phT > 3.5) { e.st = 1; e.phT = 0; e.ang = toP; e.bn = 0; sfx('dive'); }
+    return;
+  }
+  // a strafing run straight through where the player is
+  e.x += Math.cos(e.ang) * (e.mk > 1.2 ? 300 : 250) * dt; e.y += Math.sin(e.ang) * (e.mk > 1.2 ? 300 : 250) * dt;
+  e.sT = (e.sT || 0) - dt; if (e.sT <= 0) { e.sT = .07; for (const s of [-1, 1]) shootEB(e.x + Math.cos(e.ang + s * 1.5) * 18, e.y + Math.sin(e.ang + s * 1.5) * 18, e.ang + s * .05, 260, 0); }
+  e.bT = (e.bT || 0) - dt; if (e.bT <= 0 && e.bn < 6) { e.bT = .22; e.bn++; lobShell(e.x, e.y, e.x - Math.cos(e.ang) * 20, e.y - Math.sin(e.ang) * 20, 34, .9); }
+  if (e.x < WALL + e.r || e.x > W - WALL - e.r || e.y < DOOR_Y + e.r || e.y > H - WALL - e.r || e.phT > 2.4) { e.st = 0; e.phT = 0; e.cd = .6; e.x = clamp(e.x, WALL + e.r, W - WALL - e.r); e.y = clamp(e.y, DOOR_Y + e.r, H - WALL - e.r); }
+}
+
+// ---------- one tick for everything above that the host (or a solo player) runs ----------
+{
+  const _as = authorityStep;
+  authorityStep = function (dt) { _as(dt); aiTick(dt); };
+  const _ss = simStep;
+  simStep = function (dt) { _ss(dt); aiGuestTick(dt); };
+}
