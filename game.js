@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 39.1 · Dec 27';
+const BUILD = 'Build 40 · Dec 27';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -6884,4 +6884,89 @@ function bossAce(e, p, toP, dt, slow) {
   authorityStep = function (dt) { _as(dt); aiTick(dt); };
   const _ss = simStep;
   simStep = function (dt) { _ss(dt); aiGuestTick(dt); };
+}
+// ===== Build 40: every upgrade gets its own picture. The 16 from Build 39 had none, and 33 older ones
+// borrowed another upgrade's picture. Combo upgrades keep a small gold star in the corner. =====
+const IC40 = (() => {
+  let g = null;
+  const P = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); if (fill) { g.closePath(); g.fill(); } else g.stroke(); };
+  const C = (x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, TAU); fill === false ? g.stroke() : g.fill(); };
+  const R = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r || 0); g.fill(); };
+  const star = (x, y, r1, r2, n) => { g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = -Math.PI / 2 + i * Math.PI / n, r = i % 2 ? r2 : r1; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); g.fill(); };
+  const arrow = (x, y, a, l, w) => { g.save(); g.translate(x, y); g.rotate(a); g.lineWidth = w || 4; g.beginPath(); g.moveTo(-l / 2, 0); g.lineTo(l / 2, 0); g.moveTo(l / 2 - 7, -6); g.lineTo(l / 2, 0); g.lineTo(l / 2 - 7, 6); g.stroke(); g.restore(); };
+  const flame = (x, y, s) => { g.beginPath(); g.moveTo(x, y - 20 * s); g.quadraticCurveTo(x + 16 * s, y - 2 * s, x + 10 * s, y + 12 * s); g.quadraticCurveTo(x, y + 24 * s, x - 10 * s, y + 12 * s); g.quadraticCurveTo(x - 16 * s, y - 2 * s, x, y - 20 * s); g.fill(); };
+  const bomb = (x, y, s) => { g.beginPath(); g.ellipse(x, y, 5 * s, 9 * s, 0, 0, TAU); g.fill(); P([[x - 5 * s, y - 9 * s], [x + 5 * s, y - 9 * s], [x, y - 4 * s]], true); };
+  const helmet = (x, y, s) => { g.beginPath(); g.arc(x, y, 11 * s, Math.PI, 0); g.lineTo(x + 14 * s, y + 2 * s); g.lineTo(x - 14 * s, y + 2 * s); g.closePath(); g.fill(); };
+  const person = (x, y, s) => { C(x, y - 10 * s, 6 * s); helmet(x, y - 12 * s, .62 * s); R(x - 8 * s, y - 2 * s, 16 * s, 18 * s, 5 * s); };
+  const plane = (x, y, s) => { R(x - 16 * s, y - 3 * s, 32 * s, 6 * s, 3 * s); P([[x - 4 * s, y - 2 * s], [x + 6 * s, y - 2 * s], [x - 2 * s, y - 16 * s], [x - 8 * s, y - 16 * s]], true); P([[x - 4 * s, y + 2 * s], [x + 6 * s, y + 2 * s], [x - 2 * s, y + 16 * s], [x - 8 * s, y + 16 * s]], true); };
+  const bullet = (x, y, a, s) => { g.save(); g.translate(x, y); g.rotate(a); R(-9 * s, -4 * s, 12 * s, 8 * s, 2); g.beginPath(); g.moveTo(3 * s, -4 * s); g.quadraticCurveTo(12 * s, 0, 3 * s, 4 * s); g.fill(); g.restore(); };
+  const drone = (x, y, s) => { C(x, y, 5 * s); g.save(); g.lineWidth = 2.5 * s; P([[x - 12 * s, y - 6 * s], [x + 12 * s, y + 6 * s]]); P([[x - 12 * s, y + 6 * s], [x + 12 * s, y - 6 * s]]); g.restore(); for (const [dx, dy] of [[-12, -6], [12, 6], [-12, 6], [12, -6]]) C(x + dx * s, y + dy * s, 3 * s); };
+  const D = {
+    // ---- Build 39 upgrades ----
+    opener: ['#ffd84a', () => { g.strokeRect(10, 38, 36, 9); R(12, 40, 32, 5); arrow(28, 20, Math.PI / 2, 26); star(28, 32, 6, 3, 5); }],
+    retal: ['#ffb347', () => { C(28, 28, 5); for (let i = 0; i < 8; i++) { const a = i * TAU / 8; arrow(28 + Math.cos(a) * 15, 28 + Math.sin(a) * 15, a, 11, 3); } }],
+    fbomb: ['#ff8a4a', () => { plane(28, 16, .75); for (const [x, y] of [[16, 34], [28, 40], [40, 34]]) bomb(x, y, .8); }],
+    squadup: ['#7fb8ff', () => { R(12, 20, 22, 26, 4); g.lineWidth = 3; P([[18, 20], [14, 8]]); g.fillStyle = '#0006'; R(16, 26, 14, 6, 2); g.fillStyle = '#7fb8ff'; g.lineWidth = 4; P([[42, 20], [42, 36]]); P([[34, 28], [50, 28]]); }],
+    reinf: ['#9fe36a', () => { g.globalAlpha = .5; person(36, 28, 1); g.globalAlpha = 1; person(22, 32, 1); g.lineWidth = 3; P([[44, 12], [44, 22]]); P([[39, 17], [49, 17]]); }],
+    hotbarrel: ['#ff5a3a', () => { g.save(); g.translate(28, 34); g.rotate(-.35); R(-20, -5, 36, 10, 3); g.fillStyle = '#ffd36b'; R(6, -5, 10, 10, 2); g.restore(); g.lineWidth = 2.5; for (const x of [20, 28, 36]) { g.beginPath(); g.moveTo(x, 22); g.bezierCurveTo(x - 4, 18, x + 4, 14, x, 8); g.stroke(); } }],
+    trophy: ['#ffd65a', () => { P([[16, 10], [40, 10], [38, 26], [28, 32], [18, 26]], true); g.lineWidth = 3; g.beginPath(); g.arc(14, 16, 5, Math.PI / 2, -Math.PI / 2); g.stroke(); g.beginPath(); g.arc(42, 16, 5, -Math.PI / 2, Math.PI / 2); g.stroke(); R(25, 31, 6, 8); R(17, 39, 22, 6, 2); }],
+    tracer: ['#ffe066', () => { g.lineWidth = 3; g.setLineDash([5, 4]); for (const y of [18, 28, 38]) P([[6, y + 6], [38, y - 4]]); g.setLineDash([]); for (const y of [18, 28, 38]) { C(42, y - 5, 4); } g.globalAlpha = .35; C(42, 23, 9); g.globalAlpha = 1; }],
+    apbelt: ['#b0b6bf', () => { g.fillStyle = '#6f7880'; R(34, 8, 10, 40, 2); g.fillStyle = '#d9a23a'; bullet(22, 28, 0, 1.2); g.fillStyle = '#b0b6bf'; P([[34, 22], [44, 28], [34, 34]], true); g.strokeStyle = '#ffd36b'; g.lineWidth = 2; for (const a of [-.7, 0, .7]) P([[46, 28], [46 + Math.cos(a) * 7, 28 + Math.sin(a) * 7]]); }],
+    scav: ['#d9a23a', () => { g.fillStyle = '#8a6a3a'; g.beginPath(); g.moveTo(18, 18); g.quadraticCurveTo(8, 34, 14, 46); g.lineTo(38, 46); g.quadraticCurveTo(44, 34, 34, 18); g.closePath(); g.fill(); g.fillStyle = '#ffd65a'; for (const [x, y] of [[38, 16], [44, 24], [32, 10]]) C(x, y, 5); }],
+    fragrnd: ['#ff8a2a', () => { C(28, 28, 7); g.lineWidth = 3; for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + .2; P([[28 + Math.cos(a) * 11, 28 + Math.sin(a) * 11], [28 + Math.cos(a) * 21, 28 + Math.sin(a) * 21]]); } }],
+    sticky: ['#c46bff', () => { C(26, 32, 13); g.beginPath(); g.ellipse(20, 46, 4, 6, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(32, 47, 3, 5, 0, 0, TAU); g.fill(); g.lineWidth = 3; g.beginPath(); g.moveTo(34, 22); g.quadraticCurveTo(40, 12, 46, 12); g.stroke(); g.fillStyle = '#ffd36b'; star(46, 11, 6, 2.5, 6); }],
+    overwatch: ['#9fd8ff', () => { g.fillStyle = '#6f8a3a'; P([[4, 50], [22, 30], [32, 38], [52, 50]], true); g.lineWidth = 3; C(34, 20, 11, false); P([[34, 6], [34, 34]]); P([[20, 20], [48, 20]]); }],
+    rocketb: ['#ff6a2a', () => { for (const [x, y] of [[14, 36], [28, 30], [42, 36]]) { g.save(); g.translate(x, y); g.rotate(-.35); R(-3, -12, 6, 18, 2); P([[-3, -12], [3, -12], [0, -18]], true); g.fillStyle = '#ffd36b'; P([[-3, 6], [3, 6], [0, 13]], true); g.restore(); } }],
+    irongut: ['#c9ccd1', () => { C(28, 30, 18); g.fillStyle = '#7f8790'; C(28, 30, 12); g.fillStyle = '#c9ccd1'; for (let i = 0; i < 8; i++) { const a = i * TAU / 8; C(28 + Math.cos(a) * 15, 30 + Math.sin(a) * 15, 2); } g.fillStyle = '#ff6b5a'; R(25, 22, 6, 16); R(20, 27, 16, 6); }],
+    flankers: ['#ffb45a', () => { g.fillStyle = '#e2463a'; C(34, 24, 9); g.fillStyle = '#ffb45a'; g.lineWidth = 4; g.beginPath(); g.arc(34, 24, 18, 2.2, 5.2); g.stroke(); P([[18, 8], [24, 10], [20, 15]], true); }],
+    // ---- older upgrades that borrowed a picture ----
+    cqb: ['#ff9a8a', () => { R(14, 16, 26, 22, 9); R(10, 22, 8, 12, 4); g.fillStyle = '#c96a5a'; R(16, 36, 20, 8, 2); g.lineWidth = 3; g.strokeStyle = '#fff8'; P([[42, 14], [50, 8]]); P([[44, 24], [52, 24]]); P([[42, 34], [50, 40]]); }],
+    chaos: ['#9fe36a', () => { g.lineWidth = 3; P([[22, 8], [22, 22], [10, 46], [46, 46], [34, 22], [34, 8]]); P([[18, 8], [38, 8]]); g.globalAlpha = .8; P([[14, 40], [42, 40], [36, 30], [20, 30]], true); g.globalAlpha = 1; g.fillStyle = '#fff'; C(26, 36, 2.5); C(32, 32, 2); C(24, 16, 2); }],
+    martyr: ['#ff5a3a', () => { g.fillStyle = '#6b7a44'; g.beginPath(); g.ellipse(26, 34, 12, 14, 0, 0, TAU); g.fill(); R(20, 16, 12, 6, 2); g.strokeStyle = '#ffd36b'; g.lineWidth = 3; C(42, 14, 6, false); g.fillStyle = '#ff5a3a'; star(42, 30, 7, 3, 7); }],
+    warp: ['#bfe8ff', () => { g.lineWidth = 3; P([[16, 8], [40, 8]]); P([[16, 48], [40, 48]]); P([[18, 8], [38, 26], [38, 30], [18, 48]]); P([[38, 8], [18, 26], [18, 30], [38, 48]]); P([[22, 44], [34, 44], [28, 36]], true); P([[22, 12], [34, 12], [28, 20]], true); }],
+    giantx: ['#ffd84a', () => { person(24, 34, 1.3); arrow(44, 26, -Math.PI / 2, 28, 4); }],
+    medb: ['#f4f4f0', () => { R(10, 18, 36, 28, 6); g.fillStyle = '#5a4030'; R(20, 12, 16, 8, 3); g.fillStyle = '#e2463a'; R(25, 23, 6, 18); R(19, 29, 18, 6); }],
+    vamp: ['#e2463a', () => { g.beginPath(); g.moveTo(28, 8); g.quadraticCurveTo(44, 30, 40, 38); g.quadraticCurveTo(28, 54, 16, 38); g.quadraticCurveTo(12, 30, 28, 8); g.fill(); g.fillStyle = '#fff'; P([[22, 30], [26, 30], [24, 38]], true); P([[30, 30], [34, 30], [32, 38]], true); }],
+    dbl: ['#7fd4ff', () => { g.lineWidth = 5; P([[12, 14], [24, 28], [12, 42]]); P([[26, 14], [38, 28], [26, 42]]); g.lineWidth = 3; g.globalAlpha = .6; P([[40, 18], [50, 18]]); P([[42, 28], [52, 28]]); P([[40, 38], [50, 38]]); g.globalAlpha = 1; }],
+    spinr: ['#c9ccd1', () => { C(28, 28, 5); for (let i = 0; i < 3; i++) { g.save(); g.translate(28, 28); g.rotate(i * TAU / 3); g.beginPath(); g.moveTo(4, -3); g.quadraticCurveTo(18, -14, 22, 2); g.quadraticCurveTo(14, -4, 4, 3); g.fill(); g.restore(); } }],
+    shrapv: ['#9aa3ab', () => { P([[16, 12], [24, 10], [28, 16], [32, 10], [40, 12], [42, 46], [14, 46]], true); g.fillStyle = '#ffd36b'; for (const [x, y, a] of [[10, 22, Math.PI], [10, 36, Math.PI], [46, 22, 0], [46, 36, 0]]) { g.save(); g.translate(x, y); g.rotate(a); P([[0, -4], [0, 4], [7, 0]], true); g.restore(); } }],
+    kami: ['#ff8a2a', () => { drone(22, 30, 1); star(42, 16, 10, 4, 8); }],
+    brawl: ['#ff9a8a', () => { R(14, 18, 28, 20, 8); for (let i = 0; i < 4; i++) R(15 + i * 7, 12, 6, 10, 3); R(8, 24, 10, 8, 3); g.fillStyle = '#c96a5a'; R(18, 38, 18, 10, 3); }],
+    quake: ['#c9a24a', () => { R(4, 34, 48, 6); g.strokeStyle = '#2a2318'; g.lineWidth = 2.5; P([[28, 34], [24, 42], [30, 46], [26, 52]]); P([[16, 34], [12, 44]]); P([[40, 34], [44, 44]]); g.strokeStyle = '#c9a24a'; arrow(28, 16, Math.PI / 2, 22); }],
+    shock2: ['#8fd0ff', () => { helmet(28, 30, 1.3); g.fillStyle = '#ffe14d'; P([[30, 8], [20, 28], [28, 28], [22, 48], [38, 22], [30, 22]], true); }],
+    bulwark: ['#9aa3ab', () => { g.beginPath(); g.moveTo(14, 8); g.lineTo(42, 8); g.lineTo(42, 30); g.quadraticCurveTo(42, 44, 28, 50); g.quadraticCurveTo(14, 44, 14, 30); g.closePath(); g.fill(); g.fillStyle = '#5d6858'; g.fillRect(25, 10, 6, 38); g.fillRect(16, 24, 24, 6); }],
+    reachx: ['#d8dde2', () => { g.lineWidth = 4; g.strokeStyle = '#7a5232'; P([[8, 48], [38, 18]]); g.fillStyle = '#d8dde2'; P([[36, 14], [50, 6], [42, 20]], true); g.lineWidth = 3; g.strokeStyle = '#d8dde2'; P([[32, 18], [40, 26]]); }],
+    slide: ['#ffb347', () => { C(40, 18, 6); g.lineWidth = 6; P([[38, 24], [24, 36], [8, 40]]); P([[28, 32], [40, 42]]); g.globalAlpha = .5; g.lineWidth = 3; P([[44, 42], [52, 42]]); P([[46, 48], [54, 48]]); g.globalAlpha = 1; }],
+    swarm: ['#7fd4ff', () => { drone(16, 16, .55); drone(40, 16, .55); drone(16, 40, .55); drone(40, 40, .55); drone(28, 28, .55); }],
+    mgb: ['#d8c070', () => { g.fillStyle = '#3d4348'; R(10, 18, 30, 8, 3); R(38, 20, 12, 4); g.strokeStyle = '#d8c070'; g.lineWidth = 3; P([[22, 26], [12, 46]]); P([[22, 26], [32, 46]]); P([[22, 26], [22, 46]]); g.fillStyle = '#d8c070'; for (let i = 0; i < 4; i++) R(14 + i * 5, 10, 3, 8); }],
+    para2: ['#e8e0cc', () => { g.beginPath(); g.arc(28, 22, 18, Math.PI, 0); g.closePath(); g.fill(); g.lineWidth = 1.8; P([[10, 22], [28, 42]]); P([[46, 22], [28, 42]]); P([[22, 22], [28, 42]]); P([[34, 22], [28, 42]]); C(28, 44, 4); }],
+    bigone: ['#ff6a2a', () => { g.save(); g.translate(28, 30); g.rotate(.5); g.beginPath(); g.ellipse(0, 0, 11, 19, 0, 0, TAU); g.fill(); P([[-9, -16], [9, -16], [0, -8]], true); g.fillStyle = '#3d4348'; R(-11, -26, 22, 7, 2); g.restore(); }],
+    rush: ['#ff7a9a', () => { g.save(); g.translate(28, 28); g.rotate(-.8); R(-14, -6, 24, 12, 3); g.fillStyle = '#ffffff80'; R(-10, -3, 14, 6); g.fillStyle = '#ff7a9a'; R(10, -2, 4, 4); g.lineWidth = 2; g.beginPath(); g.moveTo(14, 0); g.lineTo(24, 0); g.stroke(); R(-20, -8, 6, 16, 2); g.restore(); }],
+    medevac: ['#f4f4f0', () => { R(6, 18, 36, 20, 4); R(38, 24, 12, 14, 3); g.fillStyle = '#2a2b26'; C(16, 40, 5); C(40, 40, 5); g.fillStyle = '#e2463a'; R(21, 21, 6, 14); R(17, 25, 14, 6); }],
+    // ---- combo upgrades (each its own picture now) ----
+    whirl: ['#ffd65a', () => { g.lineWidth = 3.5; for (let i = 0; i < 4; i++) { g.beginPath(); g.ellipse(28 + (i - 1.5) * 2, 12 + i * 10, 18 - i * 3.5, 4, 0, 0, TAU); g.stroke(); } }],
+    dragon: ['#ff7a2a', () => { g.fillStyle = '#3d4348'; R(4, 24, 18, 8, 2); g.fillStyle = '#ff7a2a'; P([[22, 24], [50, 12], [44, 28], [50, 44], [22, 32]], true); g.fillStyle = '#ffd36b'; P([[22, 26], [40, 22], [36, 28], [40, 34], [22, 30]], true); }],
+    deadeye: ['#ffe14d', () => { g.beginPath(); g.moveTo(6, 28); g.quadraticCurveTo(28, 6, 50, 28); g.quadraticCurveTo(28, 50, 6, 28); g.fill(); g.fillStyle = '#2a2b26'; C(28, 28, 8); g.strokeStyle = '#e2463a'; g.lineWidth = 2; P([[28, 16], [28, 40]]); P([[16, 28], [40, 28]]); }],
+    carpet: ['#ff8a4a', () => { for (let i = 0; i < 5; i++) bomb(8 + i * 10, 18 + (i % 2) * 14, .65); g.lineWidth = 3; P([[4, 46], [52, 46]]); }],
+    pack: ['#c9a24a', () => { g.beginPath(); g.ellipse(28, 36, 11, 9, 0, 0, TAU); g.fill(); for (const [x, y] of [[14, 22], [22, 14], [34, 14], [42, 22]]) { g.beginPath(); g.ellipse(x, y, 4.5, 6, 0, 0, TAU); g.fill(); } }],
+    fortress: ['#9aa3ab', () => { R(12, 20, 32, 30); for (let i = 0; i < 4; i++) R(12 + i * 9, 12, 5, 9); g.fillStyle = '#2a2b26'; R(23, 34, 10, 16, 5); }],
+    inferno: ['#ff5a2a', () => { flame(28, 30, 1.1); g.fillStyle = '#ff9a3a'; flame(16, 36, .6); flame(40, 36, .6); g.fillStyle = '#ffe38a'; flame(28, 36, .5); }],
+    storm: ['#ffe066', () => { g.fillStyle = '#9aa3ab'; g.beginPath(); g.arc(20, 18, 9, Math.PI, 0); g.arc(32, 16, 11, Math.PI, 0); g.arc(42, 20, 7, Math.PI, 0); g.closePath(); g.fill(); g.fillStyle = '#ffe066'; for (const [x, y] of [[16, 34], [28, 40], [40, 34], [22, 48], [36, 48]]) bullet(x, y, Math.PI / 2, .6); }],
+    jugg: ['#c9ccd1', () => { helmet(28, 30, 1.6); g.fillStyle = '#5d6858'; R(14, 30, 28, 14, 3); g.fillStyle = '#9fd8ff'; R(18, 34, 20, 4); }],
+    gunsl: ['#d9a23a', () => { for (const s of [-1, 1]) { g.save(); g.translate(28, 28); g.rotate(s * .7); g.fillStyle = '#3d4348'; R(-18, -4, 26, 7, 2); g.fillStyle = '#7a5232'; R(2, 0, 7, 14, 2); g.restore(); } }]
+  };
+  return { D, set: x => { g = x; } };
+})();
+{
+  const _ui = upIcon;
+  upIcon = function (canvas, id) {
+    const def = IC40.D[id];
+    if (!def) return _ui(canvas, id);
+    const d = Math.min(2, window.devicePixelRatio || 1); canvas.width = 56 * d; canvas.height = 56 * d;
+    const g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+    g.fillStyle = '#00000050'; g.beginPath(); g.roundRect(2, 2, 52, 52, 12); g.fill();
+    g.strokeStyle = g.fillStyle = def[0]; g.lineWidth = 4; g.lineCap = 'round'; g.lineJoin = 'round';
+    IC40.set(g); g.save(); try { def[1](); } catch (e) { } g.restore(); g.setLineDash([]); g.globalAlpha = 1;
+    if (UP[id] && UP[id].tag === 'combo') { g.fillStyle = '#ffd65a'; g.strokeStyle = '#0008'; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 3 : 7; g.lineTo(46 + Math.cos(a) * r, 10 + Math.sin(a) * r); } g.closePath(); g.fill(); g.stroke(); }
+  };
 }
