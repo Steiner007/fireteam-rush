@@ -1,6 +1,6 @@
 'use strict';
 // ===== Fireteam Rush: data, helpers, room generation =====
-const BUILD = 'Build 39 · Dec 27';
+const BUILD = 'Build 39.1 · Dec 27';
 // arena in world units; squads get a bigger room
 let W = 360, H = 620, CXA = 180;
 const WALL = 14, DOOR_Y = 44;
@@ -62,9 +62,9 @@ const CLASSES = {
   lucky: { name: 'Lucky Larry', perk: '+20% dodge, +5% crit chance, 50% more coins', hp: 95, spd: 96, col: '#6f8a4a', dk: '#43562c', acc: '#3fae4a', sig: 'garand', desc: 'Found a four-leaf clover in basic training.', st: [3, 3, 3, 3], role: 'Silly' },
   // Build 39: four more soldiers
   commando: { name: 'Commando', perk: '+25% damage to enemies at full health, +12% speed', hp: 100, spd: 100, col: '#5a6644', dk: '#363e28', acc: '#2a2a22', sig: 'grease', desc: 'Hits first and hits hardest.', st: [3, 4, 2, 4], role: 'Assault' },
-  tanker: { name: 'Tank Commander', perk: 'Starts every round in a tank for 6 seconds, tanks last 50% longer', hp: 125, spd: 90, col: '#6a6248', dk: '#443e2c', acc: '#9fd8ff', sig: 'browning', desc: 'Brings his own armor to the fight.', st: [4, 4, 3, 2], role: 'Specialist' },
+  tanker: { name: 'Tank Commander', perk: 'Starts every round in a tank for 6 seconds, tanks last 50% longer', hp: 125, spd: 90, col: '#6a6248', dk: '#443e2c', acc: '#9fd8ff', sig: 'browning', desc: 'Brings their own armor to the fight.', st: [4, 4, 3, 2], role: 'Specialist' },
   chaplain: { name: 'Chaplain', perk: 'Heals you and AI teammates, downed teammates get up twice as fast', hp: 110, spd: 96, col: '#7a7e5c', dk: '#4c4f38', acc: '#d8c070', sig: 'carbine', desc: 'Keeps the squad together, body and spirit.', st: [4, 2, 3, 3], heal: 1.2, aura: 2.5, role: 'Support' },
-  sergeant: { name: 'Sergeant', perk: 'Leads one extra AI teammate, AI teammates hit 25% harder', hp: 110, spd: 96, col: '#7a8448', dk: '#4c5428', acc: '#ffd65a', sig: 'johnson', desc: 'Never fights alone.', st: [3, 3, 3, 3], role: 'Support' }
+  sergeant: { name: 'Sergeant', perk: 'Solo: leads one extra AI teammate and they hit 25% harder. Squad: teammates nearby hit 10% harder', hp: 110, spd: 96, col: '#7a8448', dk: '#4c5428', acc: '#ffd65a', sig: 'johnson', desc: 'Never fights alone.', st: [3, 3, 3, 3], role: 'Support' }
 };
 // WWII weapons for the weapon slot (firing profiles)
 const WEAPONS = {
@@ -6433,7 +6433,7 @@ for (const u of UPS39) if (!UP[u.id]) { UPS.push(u); UP[u.id] = u; }
 // ---------- two more skill branches ----------
 SKILLS.push(
   { id: 'cmd', n: 'Command', c: '#7fb8ff', list: [['Radio Net', 'aiDmg', .05], ['Buddy Aid', 'aiHp', .06], ['Fire Team', 'aiDmg', .05], ['Quick Pickup', 'aiRev', .15], ['Combat Lifesaver', 'aiHp', .08], ['Suppressing Fire', 'aiDmg', .06], ['Rescue Drills', 'powHp', .15], ['Rally', 'aiRev', .15], ['Iron Squad', 'aiHp', .1], ['Crossfire', 'aiDmg', .07], ['Liberator', 'powHp', .2], ['Veteran NCOs', 'aiDmg', .08], ['Hard Corps', 'aiHp', .12], ['Leave No One', 'aiRev', .2], ['Band of Heroes', 'aiDmg', .1]] },
-  { id: 'vtr', n: 'Veteran', c: '#e8c060', list: [['Finishing Blow', 'execute', .05], ['Opening Shot', 'opener', .06], ['Grit', 'hp', 20], ['Cold Blood', 'execute', .06], ['Ambusher', 'opener', .07], ['Never Quit', 'lastStand', .06], ['Battle Scars', 'armor', .02], ['Coup de Grace', 'execute', .07], ['Alpha Strike', 'opener', .08], ['Last Stand', 'lastStand', .08], ['Old Soldier', 'hp', 40], ['Clean Kill', 'execute', .08], ['First Blood', 'opener', .1], ['Unbroken', 'lastStand', .1], ['Legend of the Line', 'atk', .06]] }
+  { id: 'vtr', n: 'Veteran', c: '#e8c060', list: [['Finishing Blow', 'execute', .025], ['Opening Shot', 'opener', .03], ['Grit', 'hp', 20], ['Cold Blood', 'execute', .03], ['Ambusher', 'opener', .035], ['Never Quit', 'lastStand', .03], ['Battle Scars', 'armor', .02], ['Coup de Grace', 'execute', .035], ['Alpha Strike', 'opener', .04], ['Last Stand', 'lastStand', .04], ['Old Soldier', 'hp', 40], ['Clean Kill', 'execute', .04], ['First Blood', 'opener', .05], ['Unbroken', 'lastStand', .05], ['Legend of the Line', 'atk', .06]] }
 );
 for (const id of ['cmd', 'vtr']) SK_PARENT[id] = [-1, 0, 0, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 Object.assign(STAT_N, { aiDmg: 'AI teammate damage', aiHp: 'AI teammate health', aiRev: 'Revive speed', powHp: 'Freed prisoner health', execute: 'Damage to hurt enemies', opener: 'Damage to fresh enemies', lastStand: 'Damage when hurt' });
@@ -6447,6 +6447,7 @@ function b39Pst(p, s) {
   if (u.tracer) { s.range += .2 * u.tracer; s.crit += .05 * u.tracer; }
   if (u.irongut) s.armor = Math.min(.75, s.armor + .05 * u.irongut);
   if (p.cls === 'chaplain' && !S.net) s.regen += .8;
+  if (p === S.me && S.net) for (const m of S.mates.values()) if (m.inGame && !m.dn && m.cls === 'sergeant' && m.x != null && dist2(m.x, m.y, p.x, p.y) < 150 * 150) { s.dmg *= 1.1; break; }
   if (p === S.me) { const m = metaStats(); if (m.lastStand && p.hp < p.mhp * .35) s.rate *= 1 + m.lastStand * .5; }
   return s;
 }
